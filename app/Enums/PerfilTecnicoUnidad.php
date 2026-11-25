@@ -21,6 +21,7 @@ enum PerfilTecnicoUnidad: string
     case Tablet = 'tablet';
     case Transporte = 'transporte';
     case Electrodomestico = 'electrodomestico';
+    case Radio = 'radio';
 
     public function etiqueta(): string
     {
@@ -30,6 +31,7 @@ enum PerfilTecnicoUnidad: string
             self::Tablet => 'Tablet',
             self::Transporte => 'Transporte',
             self::Electrodomestico => 'Electrodoméstico',
+            self::Radio => 'Radio',
         };
     }
 
@@ -58,6 +60,7 @@ enum PerfilTecnicoUnidad: string
             self::Computadora, self::Tablet => ['marca', 'modelo', 'plan'],
             self::Transporte => ['clase_vehiculo', 'marca', 'modelo', 'anio', 'color', 'placas', 'numero_serie'],
             self::Electrodomestico => ['marca', 'modelo', 'color', 'numero_serie'],
+            self::Radio => ['modelo', 'numero_serie'],
         };
     }
 
@@ -68,6 +71,8 @@ enum PerfilTecnicoUnidad: string
      *   y NIV/serie se piden como alternativa (ver `identificadoresAlternativos()`).
      * - Electrodoméstico: sólo marca — muchos equipos existentes no tienen
      *   modelo o serie visibles y no deben quedar fuera del sistema.
+     * - Radio: sólo el número de serie del fabricante (sin formato impuesto);
+     *   el modelo es opcional.
      *
      * @return list<string>
      */
@@ -78,6 +83,7 @@ enum PerfilTecnicoUnidad: string
             self::Computadora, self::Tablet => ['marca', 'modelo'],
             self::Transporte => ['clase_vehiculo', 'marca', 'modelo', 'anio'],
             self::Electrodomestico => ['marca'],
+            self::Radio => ['numero_serie'],
         };
     }
 

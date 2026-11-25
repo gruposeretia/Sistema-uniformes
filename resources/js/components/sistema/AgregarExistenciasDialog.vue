@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
     type CampoEspecificacion,
-    ETIQUETA_CAMPO,
+    etiquetaCampo,
     ETIQUETA_PERFIL,
     type EspecificacionUnidad,
     type PerfilTecnico,
@@ -294,7 +294,7 @@ function enviar(): void {
                                     :for="`ae-${i}-${campo}`"
                                     class="text-xs"
                                 >
-                                    {{ ETIQUETA_CAMPO[campo] }}
+                                    {{ etiquetaCampo(perfilTecnico, campo) }}
                                     <span
                                         v-if="campoRequerido(campo)"
                                         class="text-destructive"

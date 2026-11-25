@@ -35,6 +35,28 @@ final class EspecificacionUnidad
     ];
 
     /**
+     * Etiquetas que un perfil rotula distinto a la general de `CAMPOS`
+     * (la columna es la misma). Radio: la serie no es un NIV / VIN.
+     *
+     * @var array<string, array<string, string>> perfil => [campo => etiqueta]
+     */
+    private const ETIQUETAS_POR_PERFIL = [
+        'radio' => ['numero_serie' => 'Número de serie'],
+    ];
+
+    /**
+     * Etiqueta visible de un campo, respetando la del perfil si la redefine.
+     */
+    public static function etiqueta(string $campo, ?PerfilTecnicoUnidad $perfil = null): string
+    {
+        if ($perfil !== null && isset(self::ETIQUETAS_POR_PERFIL[$perfil->value][$campo])) {
+            return self::ETIQUETAS_POR_PERFIL[$perfil->value][$campo];
+        }
+
+        return self::CAMPOS[$campo];
+    }
+
+    /**
      * Reglas de formato por campo (la obligatoriedad por perfil va aparte).
      *
      * @param  string  $prefijo  p. ej. `especificaciones.*.` en altas por lote, `''` al editar una unidad

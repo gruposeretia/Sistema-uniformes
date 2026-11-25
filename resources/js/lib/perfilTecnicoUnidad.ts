@@ -10,7 +10,8 @@ export type PerfilTecnico =
     | 'computadora'
     | 'tablet'
     | 'transporte'
-    | 'electrodomestico';
+    | 'electrodomestico'
+    | 'radio';
 
 export type CampoEspecificacion =
     | 'marca'
@@ -31,6 +32,7 @@ const PERFILES: readonly PerfilTecnico[] = [
     'tablet',
     'transporte',
     'electrodomestico',
+    'radio',
 ];
 
 const CAMPOS_VISIBLES: Record<PerfilTecnico, CampoEspecificacion[]> = {
@@ -54,6 +56,7 @@ const CAMPOS_VISIBLES: Record<PerfilTecnico, CampoEspecificacion[]> = {
         'numero_serie',
     ],
     electrodomestico: ['marca', 'modelo', 'color', 'numero_serie'],
+    radio: ['modelo', 'numero_serie'],
 };
 
 const CAMPOS_REQUERIDOS: Record<PerfilTecnico, CampoEspecificacion[]> = {
@@ -62,6 +65,7 @@ const CAMPOS_REQUERIDOS: Record<PerfilTecnico, CampoEspecificacion[]> = {
     tablet: ['marca', 'modelo'],
     transporte: ['clase_vehiculo', 'marca', 'modelo', 'anio'],
     electrodomestico: ['marca'],
+    radio: ['numero_serie'],
 };
 
 /** "Al menos uno de" por perfil (Transporte: placas o NIV / serie). */
@@ -74,6 +78,7 @@ const IDENTIFICADORES_ALTERNATIVOS: Record<
     tablet: [],
     transporte: [['placas', 'numero_serie']],
     electrodomestico: [],
+    radio: [],
 };
 
 export const ETIQUETA_CAMPO: Record<CampoEspecificacion, string> = {
@@ -96,7 +101,26 @@ export const ETIQUETA_PERFIL: Record<PerfilTecnico, string> = {
     tablet: 'Tablet',
     transporte: 'Transporte',
     electrodomestico: 'Electrodoméstico',
+    radio: 'Radio',
 };
+
+/** Espejo de `EspecificacionUnidad::ETIQUETAS_POR_PERFIL`. */
+const ETIQUETA_CAMPO_POR_PERFIL: Partial<
+    Record<PerfilTecnico, Partial<Record<CampoEspecificacion, string>>>
+> = {
+    radio: { numero_serie: 'Número de serie' },
+};
+
+/** Etiqueta del campo respetando la del perfil si la redefine. */
+export function etiquetaCampo(
+    perfil: PerfilTecnico | null,
+    campo: CampoEspecificacion,
+): string {
+    return (
+        (perfil ? ETIQUETA_CAMPO_POR_PERFIL[perfil]?.[campo] : undefined) ??
+        ETIQUETA_CAMPO[campo]
+    );
+}
 
 export const OPCIONES_CLASE_VEHICULO = [
     { valor: 'automovil', etiqueta: 'Automóvil' },

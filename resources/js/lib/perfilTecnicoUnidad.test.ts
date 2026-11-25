@@ -3,7 +3,10 @@ import {
     ETIQUETA_CAMPO,
     camposRequeridos,
     camposVisibles,
+    aPerfilTecnico,
     especificacionVacia,
+    etiquetaCampo,
+    exigeSeguimientoIndividual,
 } from './perfilTecnicoUnidad';
 
 /**
@@ -38,5 +41,27 @@ describe('Observaciones (campo plan) por perfil técnico', () => {
         for (const perfil of ['celular', 'computadora', 'tablet'] as const) {
             expect(camposRequeridos(perfil)).not.toContain('plan');
         }
+    });
+});
+
+describe('Perfil Radio', () => {
+    it('se reconoce y exige seguimiento individual', () => {
+        expect(aPerfilTecnico('radio')).toBe('radio');
+        expect(exigeSeguimientoIndividual('radio')).toBe(true);
+    });
+
+    it('muestra modelo y número de serie; sólo exige la serie', () => {
+        expect(camposVisibles('radio')).toEqual(['modelo', 'numero_serie']);
+        expect(camposRequeridos('radio')).toEqual(['numero_serie']);
+        expect(etiquetaCampo('radio', 'numero_serie')).toBe('Número de serie');
+    });
+
+    it('no cambia la etiqueta de serie de los demás perfiles', () => {
+        expect(etiquetaCampo('transporte', 'numero_serie')).toBe(
+            ETIQUETA_CAMPO.numero_serie,
+        );
+        expect(etiquetaCampo('electrodomestico', 'numero_serie')).toBe(
+            ETIQUETA_CAMPO.numero_serie,
+        );
     });
 });

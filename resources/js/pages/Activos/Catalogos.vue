@@ -50,6 +50,7 @@ const OPCIONES_PERFIL = [
     { valor: 'tablet', etiqueta: 'Tablet' },
     { valor: 'transporte', etiqueta: 'Transporte' },
     { valor: 'electrodomestico', etiqueta: 'Electrodoméstico' },
+    { valor: 'radio', etiqueta: 'Radio' },
 ];
 
 /** Sugerencia NO autoritativa a partir del nombre; el perfil real lo fija el administrador. */
@@ -497,11 +498,17 @@ function confirmarEstado() {
                             v-model="categoriaForm.perfil_tecnico"
                             :opciones="OPCIONES_PERFIL"
                         />
+                        <p
+                            v-if="categoriaForm.errors.perfil_tecnico"
+                            class="text-destructive text-xs"
+                        >
+                            {{ categoriaForm.errors.perfil_tecnico }}
+                        </p>
                         <p class="text-muted-foreground text-xs">
                             Define qué datos se piden por unidad (Celular: IMEI,
                             número, operador, observaciones; Computadora /
-                            Tablet: marca, modelo y observaciones). Se guarda
-                            como clave estable.
+                            Tablet: marca, modelo y observaciones; Radio: modelo
+                            y número de serie). Se guarda como clave estable.
                         </p>
                         <button
                             v-if="
@@ -626,6 +633,16 @@ function confirmarEstado() {
                                         v-model="categoriaEdit.perfil_tecnico"
                                         :opciones="OPCIONES_PERFIL"
                                     />
+                                    <p
+                                        v-if="
+                                            categoriaEdit.errors.perfil_tecnico
+                                        "
+                                        class="text-destructive text-xs"
+                                    >
+                                        {{
+                                            categoriaEdit.errors.perfil_tecnico
+                                        }}
+                                    </p>
                                 </div>
                                 <div class="flex flex-wrap items-center gap-2">
                                     <label

@@ -203,7 +203,7 @@ class UnidadActivo extends Model
         $this->loadMissing('especificacion');
         $esp = $this->especificacion;
 
-        return array_map(function (string $campo) use ($esp): array {
+        return array_map(function (string $campo) use ($esp, $perfil): array {
             $valor = $esp?->{$campo};
 
             // La clase de vehículo se guarda como clave; se muestra su etiqueta.
@@ -213,7 +213,7 @@ class UnidadActivo extends Model
 
             return [
                 'campo' => $campo,
-                'etiqueta' => EspecificacionUnidad::CAMPOS[$campo],
+                'etiqueta' => EspecificacionUnidad::etiqueta($campo, $perfil),
                 'valor' => $valor === null ? null : (string) $valor,
             ];
         }, $perfil->camposVisibles());

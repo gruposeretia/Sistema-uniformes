@@ -23,7 +23,7 @@ import { Label } from '@/components/ui/label';
 import type { EmpresaAutorizada } from '@/types/sistema';
 import {
     type CampoEspecificacion,
-    ETIQUETA_CAMPO,
+    etiquetaCampo,
     ETIQUETA_PERFIL,
     type EspecificacionUnidad,
     camposRequeridos,
@@ -1076,7 +1076,7 @@ function enviar() {
                                     :for="`esp-${i}-${campo}`"
                                     class="text-xs"
                                 >
-                                    {{ ETIQUETA_CAMPO[campo] }}
+                                    {{ etiquetaCampo(perfilTecnico, campo) }}
                                     <span
                                         v-if="campoRequerido(campo)"
                                         class="text-destructive"
