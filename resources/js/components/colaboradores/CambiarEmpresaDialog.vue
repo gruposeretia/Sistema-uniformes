@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Link, useForm } from '@inertiajs/vue3';
-import { ArrowRight, Building2, CircleAlert, Loader2 } from '@lucide/vue';
+import {
+    ArrowRight,
+    Building2,
+    CircleAlert,
+    Loader2,
+    Network,
+    Store,
+} from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
 import InputError from '@/components/InputError.vue';
@@ -32,6 +39,8 @@ const props = defineProps<{
     colaboradorId: number;
     empresaActualId: number;
     empresaActualNombre: string | null;
+    sucursalActual: string | null;
+    areaActual: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -144,6 +153,26 @@ const paso1Completo = computed(
     () => empresaSel.value !== null && sucursalSel.value !== null,
 );
 
+/** De dónde sale y a dónde pasa; el destino se arma conforme se elige. */
+const lados = computed(() => [
+    {
+        titulo: 'Sale de',
+        empresa: props.empresaActualNombre,
+        sucursal: props.sucursalActual,
+        area: props.areaActual,
+        fondo: 'bg-[#5d86b0]/20 text-[#3f6489] dark:text-[#a9c4df]',
+        solido: 'bg-[#4a7199]',
+    },
+    {
+        titulo: 'Pasa a',
+        empresa: empresaSel.value?.nombre ?? null,
+        sucursal: sucursalSel.value?.nombre ?? null,
+        area: areaSel.value?.nombre ?? null,
+        fondo: 'bg-[#4f9a83]/20 text-[#2f6b5a] dark:text-[#9fd0c0]',
+        solido: 'bg-[#3a7d69]',
+    },
+]);
+
 async function irAPaso2(): Promise<void> {
     if (!paso1Completo.value) return;
     paso.value = 2;
@@ -205,36 +234,73 @@ function confirmar(): void {
             </DialogHeader>
 
             <div
-                class="grid grid-cols-[1fr_auto_1fr] items-start gap-2 py-3 text-center text-sm"
+                class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 pt-1 text-center text-sm"
             >
-                <div class="min-w-0">
-                    <span
-                        class="mx-auto mb-2.5 flex size-20 items-center justify-center rounded-2xl bg-[#5d86b0]/20 text-[#3f6489] dark:text-[#a9c4df]"
-                    >
-                        <Building2 class="size-9" />
-                    </span>
-                    <p class="text-muted-foreground text-xs">Sale de</p>
-                    <p class="font-semibold break-words">
-                        {{ empresaActualNombre ?? 'Sin empresa' }}
-                    </p>
-                </div>
-                <ArrowRight class="text-muted-foreground mt-7 size-6" />
-                <div class="min-w-0">
-                    <span
-                        :class="[
-                            'mx-auto mb-2.5 flex size-20 items-center justify-center rounded-2xl transition-colors',
-                            empresaSel
-                                ? 'bg-[#4f9a83]/20 text-[#2f6b5a] dark:text-[#9fd0c0]'
-                                : 'text-muted-foreground border-2 border-dashed',
-                        ]"
-                    >
-                        <Building2 class="size-9" />
-                    </span>
-                    <p class="text-muted-foreground text-xs">Pasa a</p>
-                    <p class="font-semibold break-words">
-                        {{ empresaSel?.nombre ?? 'Por elegir' }}
-                    </p>
-                </div>
+                <template v-for="(lado, i) in lados" :key="lado.titulo">
+                    <ArrowRight
+                        v-if="i"
+                        class="mt-7 size-6 transition-colors duration-300"
+                        :class="
+                            paso1Completo
+                                ? 'text-[#4f9a83]'
+                                : 'text-muted-foreground'
+                        "
+                        aria-hidden="true"
+                    />
+                    <div>
+                        <span
+                            class="relative mx-auto mb-2 flex size-20 items-center justify-center rounded-2xl border-2 transition-colors duration-300"
+                            :class="
+                                lado.empresa
+                                    ? ['border-transparent', lado.fondo]
+                                    : 'text-muted-foreground border-dashed'
+                            "
+                            aria-hidden="true"
+                        >
+                            <Building2 class="size-9" />
+                            <Transition name="ce-insignia">
+                                <span
+                                    v-if="lado.sucursal"
+                                    :key="lado.sucursal"
+                                    class="ce-insignia -right-3 -bottom-2"
+                                    :class="lado.solido"
+                                    ><Store class="size-4"
+                                /></span>
+                            </Transition>
+                            <Transition name="ce-insignia">
+                                <span
+                                    v-if="lado.area"
+                                    :key="lado.area"
+                                    class="ce-insignia -bottom-2 -left-3"
+                                    :class="lado.solido"
+                                    ><Network class="size-4"
+                                /></span>
+                            </Transition>
+                        </span>
+                        <p class="text-muted-foreground text-xs">
+                            {{ lado.titulo }}
+                        </p>
+                        <p
+                            class="font-semibold break-words"
+                            :title="lado.empresa ?? undefined"
+                        >
+                            {{ lado.empresa ?? 'Por elegir' }}
+                        </p>
+                        <p
+                            class="break-words"
+                            :class="!lado.sucursal && 'text-muted-foreground'"
+                            :title="lado.sucursal ?? undefined"
+                        >
+                            {{ lado.sucursal ?? 'Sucursal' }}
+                        </p>
+                        <p
+                            class="text-muted-foreground text-xs break-words"
+                            :title="lado.area ?? undefined"
+                        >
+                            {{ lado.area ?? 'Sin área' }}
+                        </p>
+                    </div>
+                </template>
             </div>
 
             <!-- Paso 1: destino -->
@@ -345,16 +411,6 @@ function confirmar(): void {
             <div v-else class="space-y-4">
                 <dl class="grid gap-2 text-sm">
                     <div class="flex justify-between gap-3">
-                        <dt class="text-muted-foreground">Sucursal destino</dt>
-                        <dd class="text-right font-medium">
-                            {{ sucursalSel?.nombre }}
-                        </dd>
-                    </div>
-                    <div class="flex justify-between gap-3">
-                        <dt class="text-muted-foreground">Área destino</dt>
-                        <dd class="text-right">{{ areaSel?.nombre ?? '—' }}</dd>
-                    </div>
-                    <div class="flex justify-between gap-3">
                         <dt class="text-muted-foreground">Servicio</dt>
                         <dd class="text-right">Quedará sin asignar</dd>
                     </div>
@@ -420,3 +476,31 @@ function confirmar(): void {
         </DialogContent>
     </Dialog>
 </template>
+
+<style scoped>
+.ce-insignia {
+    position: absolute;
+    display: flex;
+    width: 2rem;
+    height: 2rem;
+    align-items: center;
+    justify-content: center;
+    border: 3px solid var(--background);
+    border-radius: 999px;
+    color: white;
+}
+.ce-insignia-enter-active {
+    transition:
+        transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
+        opacity 0.2s;
+}
+.ce-insignia-enter-from {
+    opacity: 0;
+    transform: scale(0.3);
+}
+@media (prefers-reduced-motion: reduce) {
+    .ce-insignia-enter-active {
+        transition: none;
+    }
+}
+</style>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Check, ChevronsUpDown, Loader2, Plus, Search, X } from '@lucide/vue';
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { ALTO_LISTA, acomodoLista } from '@/lib/acomodoLista';
 
 /**
  * Combobox de selección única con búsqueda remota (debounced). Pensado para
@@ -148,7 +149,39 @@ watch(
     },
 );
 
+/** Hacia dónde se abre la lista y cuánto puede medir para verse completa. */
+const haciaArriba = ref(false);
+const altoLista = ref(ALTO_LISTA);
+
+/**
+ * Una ventana o tabla con scroll recorta lo que se sale de ella: la lista se
+ * abre hacia el lado con más espacio y se ajusta a lo que cabe.
+ */
+function acomodar(): void {
+    const el = contenedor.value;
+    if (!el) return;
+    let arriba = 0;
+    let abajo = window.innerHeight;
+    for (let p = el.parentElement; p; p = p.parentElement) {
+        if (p === document.body) break;
+        if (getComputedStyle(p).overflowY !== 'visible') {
+            const r = p.getBoundingClientRect();
+            arriba = Math.max(arriba, r.top);
+            abajo = Math.min(abajo, r.bottom);
+        }
+    }
+    const campo = el.getBoundingClientRect();
+    const acomodo = acomodoLista(
+        campo.top - arriba,
+        abajo - campo.bottom,
+        props.permiteCrear || !!props.sugerenciaBusqueda,
+    );
+    haciaArriba.value = acomodo.haciaArriba;
+    altoLista.value = acomodo.alto;
+}
+
 function abrir(): void {
+    acomodar();
     abierto.value = true;
     if (
         resultados.value.length === 0 ||
@@ -245,7 +278,8 @@ onBeforeUnmount(() => {
 
         <div
             v-if="abierto"
-            class="bg-popover absolute z-50 mt-1 w-full rounded-md border shadow-md"
+            class="bg-popover absolute z-50 w-full rounded-md border shadow-md"
+            :class="haciaArriba ? 'bottom-full mb-1' : 'top-full mt-1'"
             role="listbox"
         >
             <div class="relative border-b p-2">
@@ -269,7 +303,10 @@ onBeforeUnmount(() => {
                 {{ sugerenciaBusqueda }}
             </p>
 
-            <ul class="max-h-56 overflow-y-auto py-1">
+            <ul
+                class="overflow-y-auto py-1"
+                :style="{ maxHeight: `${altoLista}px` }"
+            >
                 <li
                     v-if="cargando"
                     class="text-muted-foreground flex items-center gap-2 px-3 py-2 text-sm"

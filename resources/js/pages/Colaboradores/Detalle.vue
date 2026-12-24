@@ -540,6 +540,8 @@ const modalEmpresa = ref(false);
             :colaborador-id="colaborador.id"
             :empresa-actual-id="colaborador.empresa_id"
             :empresa-actual-nombre="colaborador.empresa_nombre"
+            :sucursal-actual="colaborador.sucursal?.nombre ?? null"
+            :area-actual="colaborador.area_actual?.nombre ?? colaborador.area"
         />
     </div>
 </template>
