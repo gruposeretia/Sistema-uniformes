@@ -396,7 +396,7 @@ function alternarEstado(c: Colaborador): void {
 
                 <div class="relative z-10 mt-1 flex flex-wrap gap-2 pt-1">
                     <BotonVer :href="`/colaboradores/${c.id}`" />
-                    <BotonEditar :href="`/colaboradores/${c.id}/editar`" />
+                    <BotonEditar :href="`/colaboradores/${c.id}?editar=1`" />
                     <BotonEliminar
                         v-if="puedeEliminar && c.activo"
                         @click.stop.prevent="alternarEstado(c)"
@@ -473,7 +473,7 @@ function alternarEstado(c: Colaborador): void {
                             <div class="flex flex-wrap justify-end gap-2">
                                 <BotonVer :href="`/colaboradores/${c.id}`" />
                                 <BotonEditar
-                                    :href="`/colaboradores/${c.id}/editar`"
+                                    :href="`/colaboradores/${c.id}?editar=1`"
                                 />
                                 <BotonEliminar
                                     v-if="puedeEliminar && c.activo"

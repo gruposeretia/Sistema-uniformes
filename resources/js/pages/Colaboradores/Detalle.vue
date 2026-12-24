@@ -17,7 +17,7 @@ import {
     Undo2,
     UserRound,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import CambiarEmpresaDialog from '@/components/colaboradores/CambiarEmpresaDialog.vue';
 import CambiarFotoDialog from '@/components/colaboradores/CambiarFotoDialog.vue';
 import CuentaAccesoPanel from '@/components/colaboradores/CuentaAccesoPanel.vue';
@@ -27,7 +27,6 @@ import DialogCambiarServicio from '@/components/colaboradores/DialogCambiarServi
 import CambiarPersona from '@/components/colaboradores/expediente/CambiarPersona.vue';
 import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
 import ExpedienteExplorer from '@/components/colaboradores/ExpedienteExplorer.vue';
-import FormularioColaborador from '@/components/colaboradores/FormularioColaborador.vue';
 import type { ColaboradorEditable } from '@/components/colaboradores/FormularioColaborador.vue';
 import LineaLaboral from '@/components/colaboradores/LineaLaboral.vue';
 import type { Periodo } from '@/components/colaboradores/LineaLaboral.vue';
@@ -46,6 +45,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { useEdicionColaborador } from '@/composables/useEdicionColaborador';
 import { useInitials } from '@/composables/useInitials';
 import { COLOR } from '@/lib/estilosPerfil';
 import type { Documento, TipoDocumento } from '@/lib/expediente';
@@ -189,19 +189,24 @@ const operaciones = computed(() => [
     },
 ]);
 
-// --- Editar (en la sección Datos, sin ventanas) ---
-const editando = ref(false);
-const claveFormularioEditar = ref(0);
+// --- Editar: cada dato se vuelve campo en su lugar, sin otra pantalla ---
+const edicion = useEdicionColaborador(() => props.colaborador);
 
 function abrirEditar(): void {
-    claveFormularioEditar.value++;
-    editando.value = true;
     seccion.value = 'datos';
+    void edicion.abrir();
 }
 
-function alGuardarEditar(): void {
-    editando.value = false;
-}
+// "Editar" del listado llega aquí con los campos ya abiertos.
+onMounted(() => {
+    if (!new URLSearchParams(window.location.search).has('editar')) return;
+    router.replace({
+        url: window.location.pathname,
+        preserveState: true,
+        preserveScroll: true,
+    });
+    if (props.puedeEditar) abrirEditar();
+});
 
 // --- Eliminar / restaurar ---
 const modalEstado = ref(false);
@@ -391,15 +396,14 @@ const modalEmpresa = ref(false);
                 v-if="seccion === 'datos'"
                 class="rounded-xl border p-4 sm:p-6"
             >
-                <FormularioColaborador
-                    v-if="editando"
-                    :key="claveFormularioEditar"
-                    class="max-w-2xl"
+                <DatosColaborador
                     :colaborador="colaborador"
-                    @guardado="alGuardarEditar"
-                    @cancelar="editando = false"
-                />
-                <DatosColaborador v-else :colaborador="colaborador">
+                    :puede-editar="puedeEditar"
+                    :puede-cambiar-empresa="puedeCambiarEmpresa"
+                    :edicion="edicion"
+                    @cambiar-empresa="modalEmpresa = true"
+                    @cambiar-servicio="modalServicio = true"
+                >
                     <CuentaAccesoPanel
                         v-if="cuenta"
                         :colaborador-id="colaborador.id"

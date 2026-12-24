@@ -168,6 +168,36 @@ it('un supervisor no puede preseleccionar una sucursal fuera de su alcance, pero
 |--------------------------------------------------------------------------
 */
 
+it('editar los datos desde el perfil no toca estado, foto ni un área escrita a mano', function () {
+    $empresa = Empresa::factory()->create();
+    $sucursal = Sucursal::factory()->for($empresa)->create();
+    $otraSucursal = Sucursal::factory()->for($empresa)->create();
+    $colaborador = Colaborador::factory()->for($empresa)->for($sucursal)->create([
+        'activo' => false, 'area' => 'Patio viejo', 'area_id' => null, 'foto_ruta' => 'fotos/x.jpg',
+    ]);
+
+    // Mismo cuerpo que manda `useEdicionColaborador`.
+    $this->actingAs(usuarioCon(RolSistema::Administrador->value))
+        ->put("/colaboradores/{$colaborador->id}", [
+            'nombre_completo' => 'Nombre Corregido',
+            'curp' => $colaborador->curp,
+            'correo' => '',
+            'puesto' => 'Chofer',
+            'sucursal_id' => $otraSucursal->id,
+            'area_id' => null,
+            'area' => 'Patio viejo',
+        ])->assertSessionHasNoErrors();
+
+    expect($colaborador->fresh())
+        ->nombre_completo->toBe('Nombre Corregido')
+        ->puesto->toBe('Chofer')
+        ->correo->toBeNull()
+        ->sucursal_id->toBe($otraSucursal->id)
+        ->area->toBe('Patio viejo')
+        ->activo->toBeFalse()
+        ->foto_ruta->toBe('fotos/x.jpg');
+});
+
 it('rechaza registrar un colaborador con una sucursal de otra empresa', function () {
     $empresaA = Empresa::factory()->create();
     $empresaB = Empresa::factory()->create();

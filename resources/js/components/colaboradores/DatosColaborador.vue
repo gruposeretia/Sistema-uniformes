@@ -3,51 +3,69 @@ import {
     BriefcaseBusiness,
     Building2,
     Check,
+    ClipboardCopy,
     Copy,
     Fingerprint,
     Hash,
+    Loader2,
     Mail,
     MapPin,
     Network,
+    Pencil,
     Store,
+    UserRound,
 } from '@lucide/vue';
 import { useClipboard } from '@vueuse/core';
 import { computed, ref } from 'vue';
 import type { Component } from 'vue';
+import Credencial3D from '@/components/colaboradores/Credencial3D.vue';
 import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { useInitials } from '@/composables/useInitials';
+import type { ColaboradorEditable } from '@/components/colaboradores/FormularioColaborador.vue';
+import InputError from '@/components/InputError.vue';
+import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import type {
+    CampoEditable,
+    EdicionColaborador,
+} from '@/composables/useEdicionColaborador';
+import { textoDeDatos } from '@/lib/datosColaborador';
 import { COLOR } from '@/lib/estilosPerfil';
 
-/** Quién es (gafete), cómo identificarlo y dónde está en la organización. */
+/** Quién es (credencial), cómo identificarlo y dónde está; se edita aquí mismo. */
 const props = defineProps<{
-    colaborador: {
-        nombre_completo: string;
-        foto_url?: string | null;
-        activo: boolean;
-        numero_empleado: string;
-        curp: string | null;
-        correo: string | null;
-        puesto: string | null;
-        area: string | null;
+    colaborador: ColaboradorEditable & {
         empresa_nombre: string | null;
-        sucursal?: { nombre: string } | null;
-        area_actual?: { nombre: string } | null;
         servicio_actual: {
             nombre: string;
             contrato: { nombre: string };
         } | null;
     };
+    puedeEditar: boolean;
+    puedeCambiarEmpresa: boolean;
+    edicion: EdicionColaborador;
 }>();
+
+const emit = defineEmits<{ cambiarEmpresa: []; cambiarServicio: [] }>();
 
 type Dato = {
     nombre: string;
     valor: string | null;
     icono: Component;
     color: string;
+    campo?: CampoEditable;
+    /** Cambio que lleva sus propias reglas y se hace en su ventana. */
+    cambiar?: () => void;
 };
 
 const contacto = computed<Dato[]>(() => [
+    {
+        nombre: 'Nombre completo',
+        valor: props.colaborador.nombre_completo,
+        icono: UserRound,
+        color: COLOR.morado,
+        campo: 'nombre_completo',
+    },
     {
         nombre: 'Número de empleado',
         valor: props.colaborador.numero_empleado,
@@ -59,12 +77,14 @@ const contacto = computed<Dato[]>(() => [
         valor: props.colaborador.curp,
         icono: Fingerprint,
         color: COLOR.rosa,
+        campo: 'curp',
     },
     {
         nombre: 'Correo',
         valor: props.colaborador.correo,
         icono: Mail,
         color: COLOR.azul,
+        campo: 'correo',
     },
 ]);
 
@@ -78,24 +98,30 @@ const organizacion = computed<Dato[]>(() => {
             valor: c.empresa_nombre,
             icono: Building2,
             color: COLOR.azul,
+            cambiar: props.puedeCambiarEmpresa
+                ? () => emit('cambiarEmpresa')
+                : undefined,
         },
         {
             nombre: 'Sucursal',
             valor: c.sucursal?.nombre ?? null,
             icono: Store,
             color: COLOR.turquesa,
+            campo: 'sucursal_id',
         },
         {
             nombre: 'Área',
             valor: c.area_actual?.nombre ?? c.area,
             icono: Network,
             color: COLOR.morado,
+            campo: 'area_id',
         },
         {
             nombre: 'Puesto',
             valor: c.puesto,
             icono: BriefcaseBusiness,
             color: COLOR.terracota,
+            campo: 'puesto',
         },
         {
             nombre: 'Servicio actual',
@@ -104,78 +130,120 @@ const organizacion = computed<Dato[]>(() => {
                 : null,
             icono: MapPin,
             color: COLOR.verde,
+            cambiar: props.puedeEditar
+                ? () => emit('cambiarServicio')
+                : undefined,
         },
     ];
 });
 
-const { getInitials } = useInitials();
+// Refs sueltos: así la plantilla los usa sin `.value`.
+const { editando, sucursal, area, form, estadoCurp } = props.edicion;
+const avisoCurp = computed(() =>
+    form.errors.curp || form.curp === props.colaborador.curp
+        ? null
+        : props.edicion.mensajeCurp(),
+);
+
+/** La credencial se va escribiendo mientras se edita. */
+const enCredencial = computed(() => {
+    const c = props.colaborador;
+
+    return editando.value
+        ? {
+              nombre: form.nombre_completo,
+              puesto: form.puesto,
+              sucursal: sucursal.value?.nombre ?? null,
+          }
+        : {
+              nombre: c.nombre_completo,
+              puesto: c.puesto,
+              sucursal: c.sucursal?.nombre ?? null,
+          };
+});
+
+const TODOS = 'Todos los datos';
 const { copy, copied } = useClipboard({ legacy: true });
 const ultimo = ref('');
 
-function copiar(dato: Dato): void {
-    ultimo.value = dato.nombre;
-    void copy(dato.valor ?? '');
+function copiar(nombre: string, texto: string): void {
+    ultimo.value = nombre;
+    void copy(texto);
+}
+
+function copiarTodos(): void {
+    copiar(TODOS, textoDeDatos([...contacto.value, ...organizacion.value]));
 }
 </script>
 
 <template>
     <div
-        class="grid items-start gap-x-10 gap-y-10 md:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_minmax(0,1fr)]"
+        class="grid items-start gap-x-10 gap-y-8 md:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_minmax(0,1fr)]"
     >
+        <form id="dc-form" class="hidden" @submit.prevent="edicion.guardar()" />
         <div
-            class="flex justify-center overflow-hidden px-4 pb-6 md:row-span-2 xl:row-span-1"
+            class="overflow-hidden px-2 md:row-span-3 xl:row-span-2"
             :style="{ '--color': COLOR.azul }"
         >
-            <div class="pf-gafete flex w-48 flex-col items-center">
-                <span class="pf-cinta h-12 w-5" aria-hidden="true" />
-                <span
-                    class="border-muted-foreground/60 z-10 -mt-1 h-4 w-8 rounded-sm border-2"
-                    aria-hidden="true"
-                />
-                <div
-                    class="bg-card -mt-1.5 w-full overflow-hidden rounded-2xl border text-center shadow-lg"
+            <Credencial3D
+                v-bind="enCredencial"
+                :empresa="colaborador.empresa_nombre"
+                :numero="colaborador.numero_empleado"
+                :foto-url="colaborador.foto_url"
+                :activo="colaborador.activo"
+            />
+        </div>
+
+        <div
+            :class="[
+                'flex min-h-9 flex-wrap items-center justify-end gap-2 md:col-start-2 xl:col-span-2',
+                editando &&
+                    'bg-background/95 sticky top-2 z-20 rounded-xl border p-2 shadow-sm',
+            ]"
+        >
+            <template v-if="editando">
+                <p class="hidden flex-1 px-2 text-sm font-medium sm:block">
+                    Editando datos
+                </p>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    :disabled="form.processing"
+                    @click="editando = false"
+                    >Cancelar</Button
                 >
-                    <div class="pf-cinta px-3 pt-3 pb-10 text-white">
-                        <span
-                            class="mx-auto mb-2.5 block h-1.5 w-10 rounded-full bg-black/35"
-                            aria-hidden="true"
-                        />
-                        <p class="line-clamp-2 text-sm font-semibold">
-                            {{ colaborador.empresa_nombre }}
-                        </p>
-                    </div>
-                    <Avatar class="border-card mx-auto -mt-8 size-20 border-4">
-                        <AvatarImage
-                            v-if="colaborador.foto_url"
-                            :src="colaborador.foto_url"
-                            alt=""
-                        />
-                        <AvatarFallback class="text-xl">{{
-                            getInitials(colaborador.nombre_completo)
-                        }}</AvatarFallback>
-                    </Avatar>
-                    <div class="px-3 pt-1 pb-4">
-                        <p class="leading-tight font-semibold">
-                            {{ colaborador.nombre_completo }}
-                        </p>
-                        <p class="text-muted-foreground mt-0.5 text-sm">
-                            {{ colaborador.puesto || 'Sin puesto' }}
-                        </p>
-                        <p
-                            class="mt-2.5 inline-flex items-center gap-1.5 text-xs"
-                        >
-                            <span
-                                :class="[
-                                    'size-2 rounded-full',
-                                    colaborador.activo
-                                        ? 'bg-green-600'
-                                        : 'bg-muted-foreground',
-                                ]"
-                            />{{ colaborador.activo ? 'Activo' : 'Eliminado' }}
-                        </p>
-                    </div>
-                </div>
-            </div>
+                <Button
+                    type="submit"
+                    form="dc-form"
+                    size="sm"
+                    :disabled="form.processing || estadoCurp === 'duplicado'"
+                >
+                    <Loader2
+                        v-if="form.processing"
+                        class="size-4 animate-spin"
+                    />
+                    {{ form.processing ? 'Guardando' : 'Guardar cambios' }}
+                </Button>
+            </template>
+            <Button
+                v-else
+                type="button"
+                variant="outline"
+                size="sm"
+                @click="copiarTodos"
+            >
+                <Check
+                    v-if="copied && ultimo === TODOS"
+                    class="size-4 text-green-600"
+                />
+                <ClipboardCopy v-else class="size-4" />
+                {{
+                    copied && ultimo === TODOS
+                        ? 'Datos copiados'
+                        : 'Copiar todos los datos'
+                }}
+            </Button>
         </div>
 
         <section>
@@ -194,10 +262,62 @@ function copiar(dato: Dato): void {
                     />
                     <FichaIcono :icono="d.icono" :color="d.color" />
                     <div class="min-w-0 flex-1">
-                        <p class="text-muted-foreground text-xs">
+                        <component
+                            :is="editando && d.campo ? 'label' : 'p'"
+                            :for="
+                                editando && d.campo
+                                    ? `dc-${d.campo}`
+                                    : undefined
+                            "
+                            class="text-muted-foreground block text-xs"
+                        >
                             {{ d.nombre }}
-                        </p>
+                        </component>
+                        <div v-if="editando && d.campo" class="mt-1 grid gap-1">
+                            <BuscadorAsync
+                                v-if="d.campo === 'sucursal_id'"
+                                id="dc-sucursal_id"
+                                :model-value="sucursal"
+                                @update:model-value="
+                                    sucursal = $event as typeof sucursal
+                                "
+                                :buscar="
+                                    (q, s) => edicion.buscar('sucursales', q, s)
+                                "
+                                :etiqueta="(o) => String(o.nombre)"
+                                :invalido="!!form.errors.sucursal_id"
+                                placeholder="Elige una sucursal"
+                                placeholder-busqueda="Buscar sucursal"
+                                sin-resultados="No hay sucursales con ese nombre."
+                            />
+                            <BuscadorAsync
+                                v-else-if="d.campo === 'area_id'"
+                                id="dc-area_id"
+                                :model-value="area"
+                                @update:model-value="
+                                    area = $event as typeof area
+                                "
+                                :buscar="
+                                    (q, s) => edicion.buscar('areas', q, s)
+                                "
+                                :etiqueta="(o) => String(o.nombre)"
+                                :invalido="!!form.errors.area_id"
+                                :placeholder="form.area || 'Sin área'"
+                                placeholder-busqueda="Buscar área"
+                                sin-resultados="No hay áreas con ese nombre."
+                            />
+                            <Input
+                                v-else
+                                id="dc-puesto"
+                                form="dc-form"
+                                v-model="form.puesto"
+                                maxlength="255"
+                                :aria-invalid="!!form.errors.puesto"
+                            />
+                            <InputError :message="form.errors[d.campo]" />
+                        </div>
                         <p
+                            v-else
                             :class="[
                                 'text-sm break-words',
                                 d.valor
@@ -208,6 +328,20 @@ function copiar(dato: Dato): void {
                             {{ d.valor || 'Sin asignar' }}
                         </p>
                     </div>
+                    <button
+                        v-if="
+                            !editando && (d.cambiar || (d.campo && puedeEditar))
+                        "
+                        type="button"
+                        class="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex size-9 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                        :aria-label="`${d.cambiar ? 'Cambiar' : 'Editar'} ${d.nombre}`"
+                        :title="`${d.cambiar ? 'Cambiar' : 'Editar'} ${d.nombre}`"
+                        @click="
+                            d.cambiar ? d.cambiar() : edicion.abrir(d.campo)
+                        "
+                    >
+                        <Pencil class="size-4" />
+                    </button>
                 </li>
             </ul>
         </section>
@@ -219,48 +353,115 @@ function copiar(dato: Dato): void {
                     <li
                         v-for="(d, i) in contacto"
                         :key="d.nombre"
-                        class="pf-pieza"
+                        class="pf-pieza flex items-center"
                         :style="{ '--i': i + 3 }"
                     >
-                        <component
-                            :is="d.valor ? 'button' : 'div'"
-                            :type="d.valor ? 'button' : undefined"
-                            :title="d.valor ? `Copiar ${d.nombre}` : undefined"
-                            :class="[
-                                'group flex w-full items-center gap-3.5 rounded-xl p-2 text-left',
-                                d.valor &&
-                                    'hover:bg-accent/60 focus-visible:ring-ring transition-colors focus-visible:ring-2 focus-visible:outline-none',
-                            ]"
-                            @click="d.valor && copiar(d)"
+                        <div
+                            v-if="editando && d.campo"
+                            class="group flex w-full items-center gap-3.5 p-2"
                         >
                             <FichaIcono :icono="d.icono" :color="d.color" />
-                            <span class="min-w-0 flex-1">
-                                <span
-                                    class="text-muted-foreground block text-xs"
-                                    >{{ d.nombre }}</span
+                            <div class="grid min-w-0 flex-1 gap-1">
+                                <label
+                                    :for="`dc-${d.campo}`"
+                                    class="text-muted-foreground text-xs"
+                                    >{{ d.nombre }}</label
                                 >
-                                <span
-                                    :class="[
-                                        'block text-sm break-words',
-                                        d.valor
-                                            ? 'font-medium'
-                                            : 'text-muted-foreground',
-                                    ]"
-                                    >{{ d.valor || 'Sin registrar' }}</span
-                                >
-                            </span>
-                            <template v-if="d.valor">
-                                <Check
-                                    v-if="copied && ultimo === d.nombre"
-                                    class="size-4 shrink-0 text-green-600"
+                                <Input
+                                    v-if="d.campo === 'curp'"
+                                    id="dc-curp"
+                                    form="dc-form"
+                                    v-model="form.curp"
+                                    class="uppercase"
+                                    maxlength="18"
+                                    autocomplete="off"
+                                    :aria-invalid="!!form.errors.curp"
                                 />
-                                <Copy
+                                <Input
+                                    v-else-if="d.campo === 'correo'"
+                                    id="dc-correo"
+                                    form="dc-form"
+                                    v-model="form.correo"
+                                    type="email"
+                                    maxlength="255"
+                                    :aria-invalid="!!form.errors.correo"
+                                />
+                                <Input
                                     v-else
-                                    class="text-muted-foreground size-4 shrink-0 transition-transform group-hover:scale-115"
+                                    id="dc-nombre_completo"
+                                    form="dc-form"
+                                    v-model="form.nombre_completo"
+                                    maxlength="255"
+                                    :aria-invalid="
+                                        !!form.errors.nombre_completo
+                                    "
                                 />
-                                <span class="sr-only">Copiar</span>
-                            </template>
-                        </component>
+                                <InputError :message="form.errors[d.campo]" />
+                                <p
+                                    v-if="d.campo === 'curp' && avisoCurp"
+                                    :class="avisoCurp.clase"
+                                >
+                                    {{ avisoCurp.texto }}
+                                </p>
+                            </div>
+                        </div>
+                        <template v-else>
+                            <component
+                                :is="d.valor ? 'button' : 'div'"
+                                :type="d.valor ? 'button' : undefined"
+                                :title="
+                                    d.valor ? `Copiar ${d.nombre}` : undefined
+                                "
+                                :class="[
+                                    'group flex min-w-0 flex-1 items-center gap-3.5 rounded-xl p-2 text-left',
+                                    d.valor &&
+                                        'hover:bg-accent/60 focus-visible:ring-ring transition-colors focus-visible:ring-2 focus-visible:outline-none',
+                                ]"
+                                @click="d.valor && copiar(d.nombre, d.valor)"
+                            >
+                                <FichaIcono :icono="d.icono" :color="d.color" />
+                                <span class="min-w-0 flex-1">
+                                    <span
+                                        class="text-muted-foreground block text-xs"
+                                        >{{ d.nombre }}</span
+                                    >
+                                    <span
+                                        :class="[
+                                            'block text-sm break-words',
+                                            d.valor
+                                                ? 'font-medium'
+                                                : 'text-muted-foreground',
+                                        ]"
+                                        >{{ d.valor || 'Sin registrar' }}</span
+                                    >
+                                </span>
+                                <template v-if="d.valor">
+                                    <Check
+                                        v-if="copied && ultimo === d.nombre"
+                                        class="size-4 shrink-0 text-green-600"
+                                    />
+                                    <Copy
+                                        v-else
+                                        class="text-muted-foreground size-4 shrink-0 transition-transform group-hover:scale-115"
+                                    />
+                                    <span class="sr-only">Copiar</span>
+                                </template>
+                            </component>
+                            <button
+                                v-if="!editando && d.campo && puedeEditar"
+                                type="button"
+                                class="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex size-9 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                                :aria-label="`Editar ${d.nombre}`"
+                                :title="`Editar ${d.nombre}`"
+                                @click="edicion.abrir(d.campo)"
+                            >
+                                <Pencil class="size-4" />
+                            </button>
+                            <span
+                                v-else-if="puedeEditar && !editando"
+                                class="size-9 shrink-0"
+                            />
+                        </template>
                     </li>
                 </ul>
             </section>

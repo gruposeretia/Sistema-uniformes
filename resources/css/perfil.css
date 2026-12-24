@@ -1,5 +1,5 @@
 /*
- * Perfil del colaborador: gafete, fichas de color y línea de tiempo. Mismo
+ * Perfil del colaborador: fichas de color y línea de tiempo. Mismo
  * lenguaje físico y mismos colores que las carpetas del expediente.
  */
 .pf-ficha {
@@ -42,51 +42,6 @@
         opacity: 0;
         transform: translateY(12px) scale(0.97);
     }
-}
-
-/* Gafete colgado de su cinta: se mece al llegar y al pasar el mouse. */
-.pf-gafete {
-    transform-origin: 50% -3.5rem;
-    animation: pf-mecer 1.4s ease-out;
-}
-.pf-gafete:hover {
-    animation: pf-mecer-otra 1.4s ease-out;
-}
-@keyframes pf-mecer {
-    0% {
-        transform: rotate(7deg);
-    }
-    25% {
-        transform: rotate(-4.5deg);
-    }
-    50% {
-        transform: rotate(2.5deg);
-    }
-    75% {
-        transform: rotate(-1deg);
-    }
-}
-@keyframes pf-mecer-otra {
-    0% {
-        transform: rotate(0);
-    }
-    25% {
-        transform: rotate(-3deg);
-    }
-    50% {
-        transform: rotate(2deg);
-    }
-    75% {
-        transform: rotate(-0.8deg);
-    }
-}
-.pf-cinta {
-    background: linear-gradient(
-        90deg,
-        color-mix(in srgb, var(--color) 70%, black),
-        var(--color) 45%,
-        color-mix(in srgb, var(--color) 70%, black)
-    );
 }
 
 /* La línea que une las paradas se dibuja de arriba hacia abajo. */
@@ -143,8 +98,6 @@
 
 @media (prefers-reduced-motion: reduce) {
     .pf-pieza,
-    .pf-gafete,
-    .pf-gafete:hover,
     .pf-linea,
     .group:hover .pf-gancho {
         animation: none;
