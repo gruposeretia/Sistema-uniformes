@@ -10,19 +10,34 @@ import { cn } from '@/lib/utils';
 const props = defineProps<{
     tipos: TipoDocumento[];
     documentos: Documento[];
+    /** Tipos ya elegidos para otros archivos, aún sin guardar. */
+    elegidos?: number[];
+    /** Muestra la lista entera, sin desplazamiento propio. */
+    completo?: boolean;
 }>();
+/** Se tocó un documento (no al recorrerlos con el teclado). */
+const emit = defineEmits<{ elegido: [] }>();
 
 const modelo = defineModel<number | null>({ required: true });
 
 const entregados = computed(
-    () => new Set(props.documentos.map((d) => d.tipo_id)),
+    () =>
+        new Set([
+            ...props.documentos.map((d) => d.tipo_id),
+            ...(props.elegidos ?? []),
+        ]),
 );
 </script>
 
 <template>
     <RadioGroupRoot
         :model-value="modelo ?? undefined"
-        class="scrollbar-moderna -mx-1 grid max-h-64 grid-cols-2 gap-1 overflow-y-auto p-1"
+        :class="
+            cn(
+                '-mx-1 grid grid-cols-2 gap-1 p-1',
+                !completo && 'scrollbar-moderna max-h-64 overflow-y-auto',
+            )
+        "
         aria-label="Qué documento es"
         @update:model-value="(v) => (modelo = Number(v))"
     >
@@ -30,6 +45,7 @@ const entregados = computed(
             v-for="t in tipos"
             :key="t.id"
             :value="t.id"
+            @click="$event.detail > 0 && emit('elegido')"
             :class="
                 cn(
                     'group focus-visible:ring-ring flex min-h-12 items-center gap-2.5 rounded-lg p-1.5 text-left text-[13px] leading-tight transition-colors focus-visible:ring-2 focus-visible:outline-none',
@@ -46,7 +62,7 @@ const entregados = computed(
                 <Check
                     v-if="entregados.has(t.id)"
                     class="absolute -right-1.5 -bottom-1.5 size-4 rounded-full bg-green-700 stroke-3 p-0.5 text-white"
-                    aria-label="Ya entregado"
+                    aria-label="Ya lo tienes"
                 />
             </span>
             <span class="line-clamp-2 min-w-0">{{ t.nombre }}</span>

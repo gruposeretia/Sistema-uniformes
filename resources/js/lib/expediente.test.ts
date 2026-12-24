@@ -3,9 +3,12 @@ import {
     armarRenglones,
     avance,
     errorDeArchivo,
+    nombresDeLote,
     nombreSugerido,
     resaltar,
     terminosDe,
+    tiempoRestante,
+    tipoPorNombre,
 } from './expediente';
 import type { Documento, TipoDocumento } from './expediente';
 
@@ -110,4 +113,38 @@ it('rechaza formatos no admitidos y archivos de más de 10 MB', () => {
         '10 MB',
     );
     expect(errorDeArchivo({ name: 'a.exe', size: 1 })).toContain('formato');
+});
+
+it('reconoce el documento por el nombre del archivo sólo si es claro', () => {
+    const lista = [
+        tipo(1, 'Acta de nacimiento'),
+        tipo(2, 'INE (IFE)'),
+        tipo(3, 'CURP'),
+    ];
+    const reconocer = (n: string) => tipoPorNombre(n, lista)?.id ?? null;
+
+    expect(reconocer('ACTA_NACIMIENTO juan.pdf')).toBe(1);
+    expect(reconocer('ine-frente.jpg')).toBe(2);
+    expect(reconocer('acta.pdf')).toBeNull();
+    expect(reconocer('cine.jpg')).toBeNull();
+    expect(reconocer('curp e ine.pdf')).toBeNull();
+});
+
+it('numera los repetidos de un lote contra lo guardado y entre sí', () => {
+    expect(
+        nombresDeLote([tipos[1], null, tipos[1], tipos[0]], documentos),
+    ).toEqual([
+        'Referencias laborales 2',
+        '',
+        'Referencias laborales 3',
+        'Acta de nacimiento',
+    ]);
+});
+
+it('calcula lo que falta de la subida sólo cuando ya hay ritmo', () => {
+    expect(tiempoRestante(50, 100, 10_000)).toBe('Faltan unos 10 s');
+    expect(tiempoRestante(10, 100, 20_000)).toBe('Faltan unos 3 min');
+    expect(tiempoRestante(50, 100, 500)).toBeNull();
+    expect(tiempoRestante(0, 100, 9_000)).toBeNull();
+    expect(tiempoRestante(100, 100, 9_000)).toBeNull();
 });

@@ -6,7 +6,12 @@ import { onMounted, useId, useTemplateRef } from 'vue';
  * Panel de trabajo que ocupa el lugar del visor (subir, nueva versión, editar):
  * la lista sigue a la vista y nada tapa la pantalla.
  */
-defineProps<{ titulo: string; ayuda?: string | null }>();
+defineProps<{
+    titulo: string;
+    ayuda?: string | null;
+    /** Usa todo el ancho disponible. */
+    amplio?: boolean;
+}>();
 const emit = defineEmits<{ cerrar: [] }>();
 
 const id = useId();
@@ -48,7 +53,9 @@ onMounted(() => encabezado.value?.focus({ preventScroll: true }));
         <div
             class="scrollbar-moderna min-h-0 flex-1 overflow-y-auto p-5 max-sm:pb-20"
         >
-            <div class="mx-auto w-full max-w-3xl"><slot /></div>
+            <div :class="!amplio && 'mx-auto w-full max-w-3xl'">
+                <slot />
+            </div>
         </div>
     </section>
 </template>

@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { Check, X } from '@lucide/vue';
+import { Camera, Check, X } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import BarraSubida from '@/components/colaboradores/expediente/BarraSubida.vue';
+import CamaraDocumento from '@/components/colaboradores/expediente/CamaraDocumento.vue';
 import CarpetaFisica from '@/components/colaboradores/expediente/CarpetaFisica.vue';
 import HojaIlustrada from '@/components/colaboradores/expediente/HojaIlustrada.vue';
 import InputError from '@/components/InputError.vue';
+import { useHayCamara } from '@/composables/camara/useHayCamara';
 import { estiloDocumento } from '@/lib/estilosExpediente';
 import { ACCEPT_EXPEDIENTE, errorDeArchivo } from '@/lib/expediente';
+import { aligerarFoto } from '@/lib/aligerarFoto';
 
 /**
  * Elegir el archivo y verlo entrar en su carpeta: se asoma al elegirlo, baja
@@ -20,6 +24,14 @@ const props = defineProps<{
     error?: string;
 }>();
 const archivo = defineModel<File | null>({ required: true });
+
+const hayCamara = useHayCamara();
+const fotografiando = ref(false);
+
+function alFotografiar(foto: File): void {
+    archivo.value = foto;
+    fotografiando.value = false;
+}
 
 const encima = ref(false);
 const vistaPrevia = shallowRef<string | null>(null);
@@ -50,9 +62,17 @@ watch(
 );
 onBeforeUnmount(liberar);
 
+const preparando = ref(false);
+
+async function usar(nuevo: File): Promise<void> {
+    preparando.value = true;
+    archivo.value = await aligerarFoto(nuevo);
+    preparando.value = false;
+}
+
 function alElegir(evento: Event): void {
     const campo = evento.target as HTMLInputElement;
-    if (campo.files?.[0]) archivo.value = campo.files[0];
+    if (campo.files?.[0]) void usar(campo.files[0]);
     // Permite volver a elegir el mismo archivo tras quitarlo.
     campo.value = '';
 }
@@ -60,13 +80,18 @@ function alElegir(evento: Event): void {
 function alSoltar(evento: DragEvent): void {
     encima.value = false;
     const nuevo = evento.dataTransfer?.files[0];
-    if (nuevo && props.estado === 'reposo') archivo.value = nuevo;
+    if (nuevo && props.estado === 'reposo') void usar(nuevo);
 }
 </script>
 
 <template>
     <div class="grid min-w-0 content-start gap-2">
-        <div class="relative">
+        <CamaraDocumento
+            v-if="fotografiando"
+            @foto="alFotografiar"
+            @cerrar="fotografiando = false"
+        />
+        <div v-else class="relative">
             <label
                 :for="id"
                 class="exp-escena bg-muted/60 focus-within:ring-ring relative flex h-80 flex-col items-center justify-end overflow-hidden rounded-2xl pb-14 transition-colors focus-within:ring-2"
@@ -133,6 +158,9 @@ function alSoltar(evento: DragEvent): void {
                     <template v-else-if="estado === 'guardando'"
                         >Guardando {{ Math.round(avance ?? 0) }}%</template
                     >
+                    <template v-else-if="preparando"
+                        >Preparando la foto…</template
+                    >
                     <template v-else-if="archivo">{{ archivo.name }}</template>
                     <template v-else-if="encima">Suéltalo</template>
                     <template v-else
@@ -154,7 +182,26 @@ function alSoltar(evento: DragEvent): void {
                 <X class="size-4" />
             </button>
         </div>
-        <InputError v-if="mensaje" :message="mensaje" />
+        <button
+            v-if="hayCamara && !fotografiando && estado === 'reposo'"
+            type="button"
+            class="exp-accion crece bg-muted/70 hover:bg-accent focus-visible:ring-ring flex h-12 items-center justify-center gap-2 rounded-full text-sm font-medium focus-visible:ring-2 focus-visible:outline-none"
+            @click="fotografiando = true"
+        >
+            <Camera class="size-5" />
+            {{ archivo ? 'Tomar otra foto' : 'Tomar foto' }}
+        </button>
+        <BarraSubida
+            v-if="estado === 'guardando'"
+            :avance="Math.min(99, avance ?? 0)"
+            :titulo="
+                (avance ?? 0) < 100
+                    ? 'Subiendo archivo'
+                    : 'Guardando en el expediente'
+            "
+            detalle="No cierres esta página hasta terminar"
+        />
+        <InputError v-else-if="mensaje" :message="mensaje" role="alert" />
         <p v-else class="text-muted-foreground text-center text-xs">
             PDF, imagen, Word, Excel, CSV o TXT, hasta 10 MB
         </p>

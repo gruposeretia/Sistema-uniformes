@@ -47,6 +47,22 @@ it('sube el primer documento del expediente y crea la versión 1', function () {
     Storage::disk('local')->assertExists($documento->versionActual->ruta);
 });
 
+it('al subir varios de golpe responde por archivo sin recargar: guardado o su motivo', function () {
+    $ruta = "/colaboradores/{$this->datos['colaboradorA']->id}/expediente";
+    $datos = ['tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Identificacion), 'nombre' => 'INE'];
+
+    $this->actingAs($this->admin)
+        ->postJson($ruta, [...$datos, 'archivo' => UploadedFile::fake()->image('foto.jpg', 1200, 1600)])
+        ->assertCreated()
+        ->assertJson(['id' => DocumentoExpediente::query()->sole()->id]);
+
+    $this->postJson($ruta, [...$datos, 'archivo' => UploadedFile::fake()->create('virus.exe', 10)])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('archivo');
+
+    expect(DocumentoExpediente::query()->count())->toBe(1);
+});
+
 it('"Subido por" refleja a quien subió la VERSIÓN ACTUAL, no a quien creó el documento originalmente', function () {
     $colaborador = $this->datos['colaboradorA'];
     $usuarioA = usuarioCon(RolSistema::Administrador->value);

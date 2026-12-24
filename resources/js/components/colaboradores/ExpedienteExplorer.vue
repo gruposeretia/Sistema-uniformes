@@ -14,6 +14,7 @@ import {
 } from 'vue';
 import CambiarPersona from '@/components/colaboradores/expediente/CambiarPersona.vue';
 import CarpetaFisica from '@/components/colaboradores/expediente/CarpetaFisica.vue';
+import PanelClasificar from '@/components/colaboradores/expediente/PanelClasificar.vue';
 import PanelEditar from '@/components/colaboradores/expediente/PanelEditar.vue';
 import ListaDocumentos from '@/components/colaboradores/expediente/ListaDocumentos.vue';
 import PanelVersion from '@/components/colaboradores/expediente/PanelVersion.vue';
@@ -21,6 +22,7 @@ import PanelSubir from '@/components/colaboradores/expediente/PanelSubir.vue';
 import VisorDocumento from '@/components/colaboradores/expediente/VisorDocumento.vue';
 import { Button } from '@/components/ui/button';
 import { useArchivosExpediente } from '@/composables/useArchivosExpediente';
+import { useLoteExpediente } from '@/composables/useLoteExpediente';
 import { estiloDocumento } from '@/lib/estilosExpediente';
 import { armarRenglones, avance, terminosDe } from '@/lib/expediente';
 import type {
@@ -120,7 +122,7 @@ function cabenJuntos(): boolean {
 }
 
 /** Qué ocupa el lugar del visor, si no es el documento. */
-const panel = ref<'subir' | 'version' | 'editar' | null>(null);
+const panel = ref<'subir' | 'clasificar' | 'version' | 'editar' | null>(null);
 
 // En el teléfono el documento toma el lugar de la lista: se muestra desde
 // arriba y, al volver, la lista regresa a donde estaba.
@@ -166,7 +168,9 @@ watch(visibles, (lista) => {
     if (lista.some((d) => d.id === seleccionadoId.value)) return;
     seleccionadoId.value = cabenJuntos() ? (lista[0]?.id ?? null) : null;
     // Versión y edición son del documento que se acaba de ir.
-    if (panel.value !== 'subir') panel.value = null;
+    if (panel.value === 'version' || panel.value === 'editar') {
+        panel.value = null;
+    }
     visorMovil.value = false;
 });
 
@@ -225,9 +229,15 @@ function alEscaparBusqueda(): void {
 /** Cada apertura arranca un formulario limpio. */
 const claveSubida = ref(0);
 const inicialSubida = shallowRef<{
-    tipoId: number | null;
-    archivos: File[];
-}>({ tipoId: null, archivos: [] });
+    tipo: TipoDocumento;
+    archivo: File | null;
+} | null>(null);
+const activos = computed(() => props.tipos.filter((t) => t.activo));
+const lote = useLoteExpediente(
+    base,
+    () => activos.value,
+    () => props.documentos,
+);
 const arrastrando = ref(false);
 let idsPrevios = new Set<number>();
 
@@ -236,11 +246,15 @@ function abrirSubir(
     archivosSoltados: File[] = [],
 ): void {
     arrastrando.value = false;
-    inicialSubida.value = {
-        tipoId: tipo?.id ?? null,
-        archivos: archivosSoltados,
-    };
     idsPrevios = new Set(props.documentos.map((d) => d.id));
+    // Sin saber cuál es, o con varios a la vez, se clasifican uno por uno.
+    if (!tipo || archivosSoltados.length > 1) {
+        void lote.agregar(archivosSoltados, tipo?.id);
+        panel.value = 'clasificar';
+
+        return;
+    }
+    inicialSubida.value = { tipo, archivo: archivosSoltados[0] ?? null };
     claveSubida.value++;
     panel.value = 'subir';
 }
@@ -254,6 +268,15 @@ async function alSubir(): Promise<void> {
     buscar.value = '';
     soloFaltantes.value = false;
     seleccionadoId.value = nuevo.id;
+}
+
+function alGuardarLote(): void {
+    router.reload({
+        onSuccess: () => {
+            void alSubir();
+            if (!lote.archivos.length) panel.value = null;
+        },
+    });
 }
 
 function traeArchivos(evento: DragEvent): boolean {
@@ -278,6 +301,12 @@ function alSalirArrastre(evento: DragEvent): void {
 
 function alSoltar(evento: DragEvent): void {
     if (!traeArchivos(evento)) return;
+    // Ya lo recibió la carpeta del panel abierto.
+    if (evento.defaultPrevented) {
+        arrastrando.value = false;
+
+        return;
+    }
     evento.preventDefault();
     abrirSubir(null, Array.from(evento.dataTransfer?.files ?? []));
 }
@@ -310,7 +339,6 @@ function deshacerEliminado(): void {
     }
 }
 
-const activos = computed(() => props.tipos.filter((t) => t.activo));
 const botonBarra =
     'exp-accion focus-visible:ring-ring hover:bg-accent flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none';
 </script>
@@ -482,7 +510,12 @@ const botonBarra =
                     class="exp-accion sube bg-primary text-primary-foreground hover:bg-primary-hover focus-visible:ring-ring ml-auto flex h-11 items-center gap-2 rounded-full px-5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:ml-1"
                     @click="abrirSubir()"
                 >
-                    <Upload class="size-4.5" /> Agregar
+                    <Upload class="size-4.5" />
+                    {{
+                        lote.archivos.length && panel !== 'clasificar'
+                            ? `Continuar (${lote.archivos.length})`
+                            : 'Agregar'
+                    }}
                 </button>
             </div>
         </div>
@@ -550,10 +583,16 @@ const botonBarra =
                         )
                     "
                     :renglones="renglones"
-                    :seleccionado-id="panel === 'subir' ? null : seleccionadoId"
+                    :seleccionado-id="
+                        panel === 'subir' || panel === 'clasificar'
+                            ? null
+                            : seleccionadoId
+                    "
                     :comparado-id="comparadoId"
                     :subiendo-tipo-id="
-                        panel === 'subir' ? inicialSubida.tipoId : null
+                        panel === 'subir'
+                            ? (inicialSubida?.tipo.id ?? null)
+                            : null
                     "
                     :terminos="terminos"
                     :base="base"
@@ -565,13 +604,21 @@ const botonBarra =
                     @mover="mover"
                 />
                 <PanelSubir
-                    v-if="panel === 'subir'"
+                    v-if="panel === 'subir' && inicialSubida"
                     :key="claveSubida"
                     :base="base"
+                    :tipo="inicialSubida.tipo"
+                    :documentos="documentos"
+                    :archivo="inicialSubida.archivo"
+                    @subido="alSubir"
+                    @cerrar="panel = null"
+                />
+                <PanelClasificar
+                    v-else-if="panel === 'clasificar'"
+                    :lote="lote"
                     :tipos="activos"
                     :documentos="documentos"
-                    :inicial="inicialSubida"
-                    @subido="alSubir"
+                    @guardado="alGuardarLote"
                     @cerrar="panel = null"
                 />
                 <PanelVersion
@@ -678,7 +725,7 @@ const botonBarra =
                 abierta
             />
             <p class="text-lg font-medium">
-                Suéltalo aquí, o sobre su lugar en la lista
+                Suelta aquí uno o varios, o uno sobre su lugar en la lista
             </p>
         </div>
     </div>

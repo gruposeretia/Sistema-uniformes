@@ -290,6 +290,17 @@
     }
 }
 
+/* Destello al tomar la foto. */
+.exp-destello {
+    opacity: 0;
+    animation: exp-destello 0.35s ease-out;
+}
+@keyframes exp-destello {
+    from {
+        opacity: 0.85;
+    }
+}
+
 /* Panel que se abre junto a la lista, y aviso para deshacer. */
 .exp-panel {
     animation: exp-panel 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -329,6 +340,7 @@
     }
     .exp-fila,
     .exp-panel,
+    .exp-destello,
     .exp-sello {
         animation: none;
     }

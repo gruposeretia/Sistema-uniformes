@@ -24,7 +24,23 @@ const CLAVE_PREFERENCIA = 'camara:preferida';
  * Nunca produce un base64 gigante en un JSON: el `File` viaja como
  * `multipart/form-data` dentro del `useForm` normal del consumidor.
  */
-export function useCamaraFoto() {
+export function useCamaraFoto(
+    opciones: {
+        /** Lado mayor de la foto, en píxeles. */
+        ladoMaximo?: number;
+        /** Prefijo del nombre del archivo. */
+        nombre?: string;
+    } = {},
+) {
+    const ladoMaximo = opciones.ladoMaximo ?? 1600;
+    const nombreArchivo = opciones.nombre ?? 'evidencia';
+    // Sin pedirla, el navegador suele entregar 640×480: ilegible en papeles.
+    const resolucion: MediaTrackConstraints = opciones.ladoMaximo
+        ? {
+              width: { ideal: opciones.ladoMaximo },
+              height: { ideal: Math.round(opciones.ladoMaximo * 0.75) },
+          }
+        : {};
     const estado = ref<EstadoCamara>('inactiva');
     const mensajeError = ref<string | null>(null);
     const stream = shallowRef<MediaStream | null>(null);
@@ -94,8 +110,11 @@ export function useCamaraFoto() {
     async function abrirStream(deviceId: string | null): Promise<MediaStream> {
         const restriccionVideo =
             deviceId !== null
-                ? { deviceId: { exact: deviceId } }
-                : { facingMode: { ideal: 'environment' as const } };
+                ? { ...resolucion, deviceId: { exact: deviceId } }
+                : {
+                      ...resolucion,
+                      facingMode: { ideal: 'environment' as const },
+                  };
         try {
             return await navigator.mediaDevices.getUserMedia({
                 video: restriccionVideo,
@@ -110,7 +129,10 @@ export function useCamaraFoto() {
                     nombre === 'DevicesNotFoundError')
             ) {
                 return navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { ideal: 'environment' } },
+                    video: {
+                        ...resolucion,
+                        facingMode: { ideal: 'environment' },
+                    },
                     audio: false,
                 });
             }
@@ -164,8 +186,15 @@ export function useCamaraFoto() {
         }
 
         try {
-            stream.value = await abrirStream(leerPreferencia());
+            const abierto = await abrirStream(leerPreferencia());
+            // Se cerró mientras se pedía permiso: no dejar la cámara encendida.
+            if (video !== elVideo) {
+                abierto.getTracks().forEach((t) => t.stop());
+                return;
+            }
+            stream.value = abierto;
         } catch (e) {
+            if (video !== elVideo) return;
             mensajeError.value = mensajeDesdeError(e);
             estado.value = 'error';
             return;
@@ -197,7 +226,10 @@ export function useCamaraFoto() {
 
         try {
             stream.value = await navigator.mediaDevices.getUserMedia({
-                video: { deviceId: { exact: objetivo.deviceId } },
+                video: {
+                    ...resolucion,
+                    deviceId: { exact: objetivo.deviceId },
+                },
                 audio: false,
             });
         } catch {
@@ -223,7 +255,7 @@ export function useCamaraFoto() {
 
     /**
      * Captura el fotograma actual como `File` JPEG. Reduce el lado mayor a
-     * 1600 px para no subir imágenes enormes desde móviles modernos.
+     * `ladoMaximo` para no subir imágenes enormes desde móviles modernos.
      */
     async function capturar(): Promise<File | null> {
         if (!video || estado.value !== 'activa') return null;
@@ -231,7 +263,7 @@ export function useCamaraFoto() {
         const h0 = video.videoHeight;
         if (!w0 || !h0) return null;
 
-        const escala = Math.min(1, 1600 / Math.max(w0, h0));
+        const escala = Math.min(1, ladoMaximo / Math.max(w0, h0));
         const w = Math.round(w0 * escala);
         const h = Math.round(h0 * escala);
         const lienzo = document.createElement('canvas');
@@ -249,7 +281,7 @@ export function useCamaraFoto() {
                         return;
                     }
                     resolve(
-                        new File([blob], `evidencia-${Date.now()}.jpg`, {
+                        new File([blob], `${nombreArchivo}-${Date.now()}.jpg`, {
                             type: 'image/jpeg',
                         }),
                     );

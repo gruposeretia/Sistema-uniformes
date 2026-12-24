@@ -5,6 +5,7 @@ import CampoLibre from '@/components/colaboradores/expediente/CampoLibre.vue';
 import EscenaCarpeta from '@/components/colaboradores/expediente/EscenaCarpeta.vue';
 import PanelLateral from '@/components/colaboradores/expediente/PanelLateral.vue';
 import { Button } from '@/components/ui/button';
+import { avisarFallo } from '@/lib/fallosSubida';
 import { errorDeArchivo } from '@/lib/expediente';
 import type { Documento } from '@/lib/expediente';
 
@@ -34,6 +35,7 @@ function enviar(): void {
         forceFormData: true,
         preserveScroll: true,
         preserveState: true,
+        ...avisarFallo(form),
         onSuccess: () => {
             guardado.value = true;
             pausa = setTimeout(() => emit('cerrar'), PAUSA_GUARDADO);

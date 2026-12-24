@@ -53,9 +53,9 @@ class DocumentoExpedienteController extends Controller
         ]);
     }
 
-    public function store(GuardarDocumentoExpedienteRequest $request, Colaborador $colaborador, SubirDocumentoExpediente $accion): RedirectResponse
+    public function store(GuardarDocumentoExpedienteRequest $request, Colaborador $colaborador, SubirDocumentoExpediente $accion): RedirectResponse|JsonResponse
     {
-        $accion->ejecutar(
+        $documento = $accion->ejecutar(
             $colaborador,
             TipoDocumentoExpediente::query()->whereKey($request->validated('tipo_documento_id'))->firstOrFail(),
             $request->validated('nombre'),
@@ -63,6 +63,11 @@ class DocumentoExpedienteController extends Controller
             $request->file('archivo'),
             $request->user(),
         );
+
+        // Al subir varios de golpe se guardan uno por uno, sin recargar la página.
+        if ($request->expectsJson()) {
+            return response()->json(['id' => $documento->id], 201);
+        }
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Documento subido al expediente.']);
     }

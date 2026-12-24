@@ -167,9 +167,7 @@ export function nombreSugerido(
     tipo: TipoDocumento,
     documentos: Documento[],
 ): string {
-    const previos = documentos.filter((d) => d.tipo_id === tipo.id).length;
-
-    return previos ? `${tipo.nombre} ${previos + 1}` : tipo.nombre;
+    return nombresDeLote([tipo], documentos)[0];
 }
 
 export type Fragmento = { texto: string; coincide: boolean };
@@ -223,4 +221,90 @@ export function formatoPeso(bytes: number): string {
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
 
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Palabras del nombre de un documento que no lo distinguen de otros. */
+const PALABRAS_COMUNES = new Set(['de', 'del', 'la', 'el', 'no', 'o', 'y']);
+
+function palabras(texto: string): string[] {
+    return normalizar(texto)
+        .replace(/\(.*?\)/g, ' ')
+        .split(/[^a-z0-9ñ]+/)
+        .filter((p) => p && !PALABRAS_COMUNES.has(p));
+}
+
+/**
+ * Qué documento es según el nombre del archivo («acta_nacimiento.pdf»). Sólo
+ * si trae todas las palabras del documento; ante la duda, `null`.
+ */
+export function tipoPorNombre(
+    archivo: string,
+    tipos: TipoDocumento[],
+): TipoDocumento | null {
+    const presentes = new Set(palabras(archivo.replace(/\.[^.]+$/, '')));
+    const candidatos = tipos
+        .map((tipo) => ({ tipo, claves: palabras(tipo.nombre) }))
+        .filter(
+            ({ claves }) =>
+                claves.length > 0 && claves.every((c) => presentes.has(c)),
+        )
+        .sort((a, b) => b.claves.length - a.claves.length);
+
+    return candidatos.length &&
+        candidatos[0].claves.length !== candidatos[1]?.claves.length
+        ? candidatos[0].tipo
+        : null;
+}
+
+/** Nombre de cada archivo del lote, numerado contra lo guardado y entre sí. */
+export function nombresDeLote(
+    elegidos: (TipoDocumento | null)[],
+    documentos: Documento[],
+): string[] {
+    const usados = new Map<number, number>();
+
+    return elegidos.map((tipo) => {
+        if (!tipo) return '';
+        const previos =
+            usados.get(tipo.id) ??
+            documentos.filter((d) => d.tipo_id === tipo.id).length;
+        usados.set(tipo.id, previos + 1);
+
+        return previos ? `${tipo.nombre} ${previos + 1}` : tipo.nombre;
+    });
+}
+
+/** Por qué falló una subida, según lo que respondió el servidor. */
+export function motivoDeFallo(estado?: number): string {
+    switch (estado) {
+        case 413:
+            return `El servidor no aceptó el tamaño del archivo (máximo ${PESO_MAXIMO_MB} MB).`;
+        case 401:
+        case 419:
+            return 'Tu sesión terminó. Vuelve a entrar para continuar.';
+        case 403:
+            return 'No tienes permiso para subir documentos.';
+        case undefined:
+            return 'Se perdió la conexión. Revisa tu internet e inténtalo de nuevo.';
+        default:
+            return 'El servidor no pudo guardar el archivo. Inténtalo de nuevo.';
+    }
+}
+
+/** Tiempo que falta al ritmo que se lleva; `null` si aún no se puede saber. */
+export function tiempoRestante(
+    enviados: number,
+    total: number,
+    transcurridoMs: number,
+): string | null {
+    if (enviados <= 0 || transcurridoMs < 1500 || enviados >= total) {
+        return null;
+    }
+    const segundos = Math.ceil(
+        ((total - enviados) * transcurridoMs) / enviados / 1000,
+    );
+
+    return segundos < 60
+        ? `Faltan unos ${segundos} s`
+        : `Faltan unos ${Math.ceil(segundos / 60)} min`;
 }
