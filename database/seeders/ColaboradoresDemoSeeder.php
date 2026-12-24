@@ -53,13 +53,14 @@ class ColaboradoresDemoSeeder extends Seeder
             }
         }
 
-        // Vincula la usuaria "colaborador.a@example.test" a un colaborador de EMP-A.
+        // Vincula la usuaria "colaborador.a@example.test" a un colaborador de EMP-A
+        // y le da su nombre: cuenta y colaborador son la misma persona.
         $empresaA = Empresa::query()->where('codigo', 'EMP-A')->first();
         $usuaria = User::query()->where('email', 'colaborador.a@example.test')->first();
 
         if ($empresaA && $usuaria) {
             $colaborador = Colaborador::query()->where('empresa_id', $empresaA->id)->where('activo', true)->first();
-            $colaborador?->update(['usuario_id' => $usuaria->id, 'correo' => $usuaria->email]);
+            $colaborador?->update(['usuario_id' => $usuaria->id, 'nombre_completo' => $usuaria->name, 'correo' => $usuaria->email]);
         }
     }
 }

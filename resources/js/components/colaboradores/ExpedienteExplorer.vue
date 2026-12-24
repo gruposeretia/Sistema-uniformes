@@ -1,994 +1,685 @@
 <script setup lang="ts">
-import { router, useForm } from '@inertiajs/vue3';
+import { router } from '@inertiajs/vue3';
+import { Maximize2, Minimize2, Search, Upload, X } from '@lucide/vue';
+import { useEventListener } from '@vueuse/core';
 import {
-    ArrowLeft,
-    Download,
-    Eye,
-    History,
-    MoreHorizontal,
-    Pencil,
-    Plus,
-    Power,
-    Search,
-    UploadCloud,
-} from '@lucide/vue';
-import { computed, ref } from 'vue';
-import HistorialVersionesSheet from '@/components/colaboradores/HistorialVersionesSheet.vue';
-import PreviewDocumentoDialog from '@/components/colaboradores/PreviewDocumentoDialog.vue';
-import InputError from '@/components/InputError.vue';
-import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
-import SelectorVista from '@/components/sistema/SelectorVista.vue';
-import SelectSimple from '@/components/sistema/SelectSimple.vue';
-import SubidaArchivo from '@/components/sistema/SubidaArchivo.vue';
-import { Badge } from '@/components/ui/badge';
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    shallowRef,
+    useTemplateRef,
+    watch,
+} from 'vue';
+import CambiarPersona from '@/components/colaboradores/expediente/CambiarPersona.vue';
+import CarpetaFisica from '@/components/colaboradores/expediente/CarpetaFisica.vue';
+import PanelEditar from '@/components/colaboradores/expediente/PanelEditar.vue';
+import ListaDocumentos from '@/components/colaboradores/expediente/ListaDocumentos.vue';
+import PanelVersion from '@/components/colaboradores/expediente/PanelVersion.vue';
+import PanelSubir from '@/components/colaboradores/expediente/PanelSubir.vue';
+import VisorDocumento from '@/components/colaboradores/expediente/VisorDocumento.vue';
 import { Button } from '@/components/ui/button';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { estiloCategoria, iconoDocumento } from '@/lib/categoriasExpediente';
-import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { useArchivosExpediente } from '@/composables/useArchivosExpediente';
+import { estiloDocumento } from '@/lib/estilosExpediente';
+import { armarRenglones, avance, terminosDe } from '@/lib/expediente';
+import type {
+    ColaboradorMini,
+    Documento,
+    TipoDocumento,
+} from '@/lib/expediente';
+import { cn } from '@/lib/utils';
+import '../../../css/expediente.css';
 
-export type Categoria = { valor: string; etiqueta: string };
-
-export type VersionActual = {
-    version: number;
-    nombre_archivo_original: string;
-    mime: string;
-    extension: string;
-    peso_bytes: number;
-    subido_en: string;
-    subido_por: string | null;
-    puede_previsualizar: boolean;
-};
-
-export type Documento = {
-    id: number;
-    categoria: string;
-    categoria_bloqueada: boolean;
-    nombre: string;
-    descripcion: string | null;
-    activo: boolean;
-    creado_por: string | null;
-    total_versiones: number;
-    version_actual: VersionActual | null;
-};
-
-export type ColaboradorMini = {
-    id: number;
-    nombre_completo: string;
-    numero_empleado: string;
-    foto_url: string | null;
-};
-
+/**
+ * Mesa de trabajo del expediente: la documentación que se pide y el documento
+ * abierto en la misma pantalla. Pasar de un documento a otro es un clic (o ↑ ↓), sin
+ * diálogos intermedios.
+ */
 const props = defineProps<{
     colaborador: ColaboradorMini;
-    categorias: Categoria[];
+    tipos: TipoDocumento[];
     documentos: Documento[];
     puedeAdministrar: boolean;
     puedeDescargar: boolean;
+    /** Cambiar o quitar documentos de la lista (afecta a todos). */
+    puedeConfigurar: boolean;
     /** Sólo quien puede administrar el expediente puede ver documentos eliminados. */
     puedeVerEliminados?: boolean;
     /** Filtro de estado aplicado por el backend: 'activos' | 'eliminados' | 'todos'. */
     filtroEstado?: string;
-    /** Permite ocultar el encabezado con foto/nombre cuando ya se muestra en la página contenedora (perfil). */
-    mostrarEncabezado?: boolean;
 }>();
 
 const base = `/colaboradores/${props.colaborador.id}/expediente`;
+const archivos = useArchivosExpediente(base);
 
-const carpetaActiva = ref<string | null>(null);
+// --- Qué se lista ---
 const buscar = ref('');
-const orden = ref<string>('reciente');
-const vista = useVistaPreferida('expediente-documentos', 'cards');
+const soloFaltantes = ref(false);
 
-const opcionesEstado = [
-    { valor: 'activos', etiqueta: 'Activos' },
-    { valor: 'eliminados', etiqueta: 'Eliminados' },
-    { valor: 'todos', etiqueta: 'Todos' },
-];
-const filtroEstadoActual = ref(props.filtroEstado ?? 'activos');
+const terminos = computed(() => terminosDe(buscar.value));
 
-function cambiarFiltroEstado(valor: string | number | null): void {
-    if (typeof valor !== 'string') return;
+const viendoEliminados = computed(
+    () => (props.filtroEstado ?? 'activos') !== 'activos',
+);
 
-    filtroEstadoActual.value = valor;
-    router.reload({ data: { estado: valor } });
+/** En la papelera sólo se ve lo eliminado: ahí nada "falta". */
+const pedidos = computed(() =>
+    viendoEliminados.value
+        ? props.tipos.map((t) => ({ ...t, cantidad: 0 }))
+        : props.tipos,
+);
+const progreso = computed(() => avance(pedidos.value, props.documentos));
+const renglones = computed(() => {
+    const todos = armarRenglones(
+        pedidos.value,
+        props.documentos,
+        terminos.value,
+    );
+
+    return soloFaltantes.value && !viendoEliminados.value
+        ? todos.filter((r) => r.faltan > 0)
+        : todos;
+});
+const visibles = computed(() => renglones.value.flatMap((r) => r.documentos));
+
+function claveDe(documento: Documento | null): string | null {
+    return props.tipos.find((t) => t.id === documento?.tipo_id)?.clave ?? null;
 }
 
-const opcionesOrden = [
-    { valor: 'reciente', etiqueta: 'Más reciente' },
-    { valor: 'antiguo', etiqueta: 'Más antiguo' },
-    { valor: 'nombre-asc', etiqueta: 'Nombre A-Z' },
-    { valor: 'nombre-desc', etiqueta: 'Nombre Z-A' },
-];
+function alternarEliminados(): void {
+    router.reload({
+        data: { estado: viendoEliminados.value ? 'activos' : 'eliminados' },
+    });
+}
 
-const conteoPorCategoria = computed(() => {
-    const mapa: Record<string, number> = {};
-    for (const d of props.documentos) {
-        mapa[d.categoria] = (mapa[d.categoria] ?? 0) + 1;
-    }
-    return mapa;
+// --- Qué documento está abierto ---
+const seleccionadoId = ref<number | null>(null);
+const comparadoId = ref<number | null>(null);
+/** Donde no caben juntos, el documento toma el lugar de la lista. */
+const visorMovil = ref(false);
+
+/** Hacia dónde se movió la selección: por ahí entra el documento. */
+const sentido = ref<1 | -1>(1);
+
+const seleccionado = computed(
+    () => props.documentos.find((d) => d.id === seleccionadoId.value) ?? null,
+);
+const comparado = computed(
+    () => props.documentos.find((d) => d.id === comparadoId.value) ?? null,
+);
+const indice = computed(() =>
+    visibles.value.findIndex((d) => d.id === seleccionadoId.value),
+);
+
+const mesa = useTemplateRef<HTMLElement>('mesa');
+
+/** ¿Caben la lista y el documento lado a lado? (igual que `@lg` en la vista) */
+function cabenJuntos(): boolean {
+    return (mesa.value?.clientWidth ?? 0) >= 512;
+}
+
+/** Qué ocupa el lugar del visor, si no es el documento. */
+const panel = ref<'subir' | 'version' | 'editar' | null>(null);
+
+// En el teléfono el documento toma el lugar de la lista: se muestra desde
+// arriba y, al volver, la lista regresa a donde estaba.
+watch(
+    () => panel.value !== null || visorMovil.value,
+    async (abierto) => {
+        if (cabenJuntos()) return;
+        await nextTick();
+        const destino = abierto
+            ? mesa.value?.querySelector('[data-mesa]')
+            : mesa.value?.querySelector('[aria-current="true"]');
+        destino?.scrollIntoView({ block: abierto ? 'start' : 'center' });
+    },
+);
+
+function elegir(id: number): void {
+    const destino = visibles.value.findIndex((d) => d.id === id);
+    sentido.value = destino < indice.value ? -1 : 1;
+    seleccionadoId.value = id;
+    visorMovil.value = true;
+    panel.value = null;
+}
+
+function mover(paso: 1 | -1): void {
+    const destino =
+        visibles.value[indice.value === -1 ? 0 : indice.value + paso];
+    if (!destino) return;
+    sentido.value = paso;
+    seleccionadoId.value = destino.id;
+    panel.value = null;
+}
+
+function comparar(): void {
+    comparadoId.value = seleccionadoId.value;
+    // Se fija el actual y se abre el vecino: ya hay dos cosas que comparar.
+    const vecino =
+        visibles.value[indice.value + 1] ?? visibles.value[indice.value - 1];
+    if (vecino) seleccionadoId.value = vecino.id;
+}
+
+// El documento abierto siempre está en la lista visible.
+watch(visibles, (lista) => {
+    if (lista.some((d) => d.id === seleccionadoId.value)) return;
+    seleccionadoId.value = cabenJuntos() ? (lista[0]?.id ?? null) : null;
+    // Versión y edición son del documento que se acaba de ir.
+    if (panel.value !== 'subir') panel.value = null;
+    visorMovil.value = false;
 });
 
-function etiquetaCategoria(valor: string): string {
-    return props.categorias.find((c) => c.valor === valor)?.etiqueta ?? valor;
+onMounted(() => {
+    if (cabenJuntos()) seleccionadoId.value = visibles.value[0]?.id ?? null;
+});
+
+// Deja listos los vecinos cuando el usuario se detiene en un documento.
+watch(seleccionadoId, (_id, _previo, alLimpiar) => {
+    const espera = setTimeout(() => {
+        if (!props.puedeDescargar || indice.value === -1) return;
+        for (const paso of [1, -1]) {
+            const vecino = visibles.value[indice.value + paso];
+            if (vecino) archivos.precargar(vecino.id, vecino.version_actual);
+        }
+    }, 300);
+    alLimpiar(() => clearTimeout(espera));
+});
+
+// --- Teclado y pantalla completa ---
+const campoBusqueda = useTemplateRef<HTMLInputElement>('campoBusqueda');
+const ampliada = ref(false);
+
+function hayDialogo(): boolean {
+    return document.querySelector('[role="dialog"], [role="menu"]') !== null;
 }
 
-function coincide(d: Documento, termino: string): boolean {
+useEventListener('keydown', (evento: KeyboardEvent) => {
+    if (evento.defaultPrevented || hayDialogo()) return;
+
+    const destino = evento.target as HTMLElement;
+    const escribiendo =
+        destino.isContentEditable ||
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(destino.tagName);
+    const atajo =
+        (evento.key === '/' && !escribiendo) ||
+        (evento.key.toLowerCase() === 'k' &&
+            (evento.ctrlKey || evento.metaKey));
+
+    if (atajo) {
+        evento.preventDefault();
+        campoBusqueda.value?.focus();
+        campoBusqueda.value?.select();
+    } else if (evento.key === 'Escape' && !escribiendo) {
+        if (panel.value) panel.value = null;
+        else ampliada.value = false;
+    }
+});
+
+function alEscaparBusqueda(): void {
+    if (buscar.value) buscar.value = '';
+    else campoBusqueda.value?.blur();
+}
+
+// --- Subir ---
+/** Cada apertura arranca un formulario limpio. */
+const claveSubida = ref(0);
+const inicialSubida = shallowRef<{
+    tipoId: number | null;
+    archivos: File[];
+}>({ tipoId: null, archivos: [] });
+const arrastrando = ref(false);
+let idsPrevios = new Set<number>();
+
+function abrirSubir(
+    tipo: TipoDocumento | null = null,
+    archivosSoltados: File[] = [],
+): void {
+    arrastrando.value = false;
+    inicialSubida.value = {
+        tipoId: tipo?.id ?? null,
+        archivos: archivosSoltados,
+    };
+    idsPrevios = new Set(props.documentos.map((d) => d.id));
+    claveSubida.value++;
+    panel.value = 'subir';
+}
+
+async function alSubir(): Promise<void> {
+    await nextTick();
+    const nuevo = props.documentos.find((d) => !idsPrevios.has(d.id));
+    idsPrevios = new Set(props.documentos.map((d) => d.id));
+    if (!nuevo) return;
+
+    buscar.value = '';
+    soloFaltantes.value = false;
+    seleccionadoId.value = nuevo.id;
+}
+
+function traeArchivos(evento: DragEvent): boolean {
     return (
-        d.nombre.toLowerCase().includes(termino) ||
-        (d.descripcion ?? '').toLowerCase().includes(termino) ||
-        (d.version_actual?.subido_por ?? '').toLowerCase().includes(termino) ||
-        (d.version_actual?.nombre_archivo_original ?? '')
-            .toLowerCase()
-            .includes(termino)
+        props.puedeAdministrar &&
+        (evento.dataTransfer?.types.includes('Files') ?? false)
     );
 }
 
-function ordenar(lista: Documento[]): Documento[] {
-    const copia = [...lista];
-    copia.sort((a, b) => {
-        switch (orden.value) {
-            case 'nombre-asc':
-                return a.nombre.localeCompare(b.nombre);
-            case 'nombre-desc':
-                return b.nombre.localeCompare(a.nombre);
-            case 'antiguo':
-                return (a.version_actual?.subido_en ?? '').localeCompare(
-                    b.version_actual?.subido_en ?? '',
-                );
-            case 'reciente':
-            default:
-                return (b.version_actual?.subido_en ?? '').localeCompare(
-                    a.version_actual?.subido_en ?? '',
-                );
-        }
-    });
-    return copia;
+function alArrastrar(evento: DragEvent): void {
+    if (!traeArchivos(evento)) return;
+    evento.preventDefault();
+    arrastrando.value = true;
 }
 
-// Con una carpeta abierta: sus documentos (filtrados por búsqueda). Sin
-// carpeta abierta pero con texto en el buscador: resultados de TODO el
-// expediente (no sólo de una carpeta).
-const documentosMostrados = computed(() => {
-    const termino = buscar.value.trim().toLowerCase();
-
-    if (carpetaActiva.value) {
-        let lista = props.documentos.filter(
-            (d) => d.categoria === carpetaActiva.value,
-        );
-        if (termino) lista = lista.filter((d) => coincide(d, termino));
-        return ordenar(lista);
+function alSalirArrastre(evento: DragEvent): void {
+    const mesa = evento.currentTarget as HTMLElement;
+    if (!mesa.contains(evento.relatedTarget as Node | null)) {
+        arrastrando.value = false;
     }
-
-    if (termino) {
-        return ordenar(props.documentos.filter((d) => coincide(d, termino)));
-    }
-
-    return [];
-});
-
-const mostrandoCarpetas = computed(
-    () => !carpetaActiva.value && buscar.value.trim() === '',
-);
-
-function abrirCarpeta(valor: string): void {
-    carpetaActiva.value = valor;
-    buscar.value = '';
 }
 
-function formatoPeso(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+function alSoltar(evento: DragEvent): void {
+    if (!traeArchivos(evento)) return;
+    evento.preventDefault();
+    abrirSubir(null, Array.from(evento.dataTransfer?.files ?? []));
 }
 
-function formatoFecha(iso: string): string {
-    return new Date(iso).toLocaleString('es-MX', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-    });
-}
-
-// --- Subir documento ---
-const modalSubir = ref(false);
-const formSubir = useForm<{
-    categoria: string;
-    nombre: string;
-    descripcion: string;
-    archivo: File | null;
-}>({ categoria: '', nombre: '', descripcion: '', archivo: null });
-
-function resetSubida(): void {
-    formSubir.reset();
-    formSubir.clearErrors();
-    formSubir.categoria =
-        carpetaActiva.value ?? props.categorias[0]?.valor ?? '';
-}
-
-function abrirSubir(): void {
-    resetSubida();
-    modalSubir.value = true;
-}
-
-function alCambiarAperturaSubir(abierto: boolean): void {
-    modalSubir.value = abierto;
-    if (!abierto) resetSubida();
-}
-
-function enviarSubir(): void {
-    formSubir.post(base, {
-        forceFormData: true,
-        preserveScroll: true,
-        onSuccess: () => {
-            resetSubida();
-            modalSubir.value = false;
-        },
-    });
-}
-
-// --- Nueva versión ---
-const modalVersion = ref(false);
-const documentoVersion = ref<Documento | null>(null);
-const formVersion = useForm<{ archivo: File | null; comentario: string }>({
-    archivo: null,
-    comentario: '',
-});
-
-function resetVersion(): void {
-    formVersion.reset();
-    formVersion.clearErrors();
-}
-
-function abrirNuevaVersion(documento: Documento): void {
-    documentoVersion.value = documento;
-    resetVersion();
-    modalVersion.value = true;
-}
-
-function alCambiarAperturaVersion(abierto: boolean): void {
-    modalVersion.value = abierto;
-    if (!abierto) resetVersion();
-}
-
-function enviarVersion(): void {
-    if (!documentoVersion.value) return;
-    formVersion.post(`${base}/${documentoVersion.value.id}/version`, {
-        forceFormData: true,
-        preserveScroll: true,
-        onSuccess: () => {
-            resetVersion();
-            modalVersion.value = false;
-        },
-    });
-}
-
-// --- Editar metadatos ---
-const modalEditar = ref(false);
-const documentoEditar = ref<Documento | null>(null);
-const formEditar = useForm<{
-    categoria: string;
-    nombre: string;
-    descripcion: string;
-}>({ categoria: '', nombre: '', descripcion: '' });
-
-function abrirEditar(documento: Documento): void {
-    documentoEditar.value = documento;
-    formEditar.clearErrors();
-    formEditar.categoria = documento.categoria;
-    formEditar.nombre = documento.nombre;
-    formEditar.descripcion = documento.descripcion ?? '';
-    modalEditar.value = true;
-}
-
-const categoriaEditarBloqueada = computed(
-    () => documentoEditar.value?.categoria_bloqueada ?? false,
-);
-
-function enviarEditar(): void {
-    if (!documentoEditar.value) return;
-    formEditar.put(`${base}/${documentoEditar.value.id}`, {
-        preserveScroll: true,
-        onSuccess: () => {
-            modalEditar.value = false;
-        },
-    });
-}
-
-// --- Eliminar / restaurar (con confirmación sólo para eliminar) ---
-const modalEliminar = ref(false);
-const documentoAEliminar = ref<Documento | null>(null);
-const procesandoEliminar = ref(false);
+// --- Versión, edición y estado del documento abierto ---
+/** Recién eliminado: se puede deshacer unos segundos, sin preguntar antes. */
+const eliminado = shallowRef<Documento | null>(null);
+let olvido: ReturnType<typeof setTimeout> | undefined;
+onBeforeUnmount(() => clearTimeout(olvido));
 
 function alternarEstado(documento: Documento): void {
-    if (documento.activo) {
-        documentoAEliminar.value = documento;
-        modalEliminar.value = true;
-    } else {
-        router.post(
-            `${base}/${documento.id}/estado`,
-            {},
-            { preserveScroll: true },
-        );
-    }
-}
-
-function confirmarEliminar(): void {
-    if (!documentoAEliminar.value) return;
-    procesandoEliminar.value = true;
+    clearTimeout(olvido);
     router.post(
-        `${base}/${documentoAEliminar.value.id}/estado`,
+        `${base}/${documento.id}/estado`,
         {},
         {
             preserveScroll: true,
-            onFinish: () => {
-                procesandoEliminar.value = false;
-                modalEliminar.value = false;
+            preserveState: true,
+            onSuccess: () => {
+                eliminado.value = documento.activo ? documento : null;
+                olvido = setTimeout(() => (eliminado.value = null), 8000);
             },
         },
     );
 }
 
-// --- Preview ---
-const modalPreview = ref(false);
-const documentoPreview = ref<Documento | null>(null);
-
-function abrirPreview(documento: Documento): void {
-    documentoPreview.value = documento;
-    modalPreview.value = true;
+function deshacerEliminado(): void {
+    if (eliminado.value) {
+        alternarEstado({ ...eliminado.value, activo: false });
+    }
 }
 
-// --- Historial ---
-const modalHistorial = ref(false);
-const documentoHistorial = ref<Documento | null>(null);
-
-function abrirHistorial(documento: Documento): void {
-    documentoHistorial.value = documento;
-    modalHistorial.value = true;
-}
+const activos = computed(() => props.tipos.filter((t) => t.activo));
+const botonBarra =
+    'exp-accion focus-visible:ring-ring hover:bg-accent flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none';
 </script>
 
 <template>
-    <div class="flex flex-col gap-4">
+    <div
+        ref="mesa"
+        :class="
+            cn(
+                '@container/mesa relative flex flex-col',
+                ampliada
+                    ? 'bg-background fixed inset-0 z-40 p-3'
+                    : 'sm:h-[calc(100dvh-var(--resta,9.5rem))] sm:min-h-[560px]',
+            )
+        "
+        @dragover="alArrastrar"
+        @dragleave="alSalirArrastre"
+        @drop="alSoltar"
+    >
         <div
-            v-if="mostrarEncabezado"
-            class="flex flex-wrap items-center justify-between gap-2"
+            class="mb-3 flex flex-wrap items-center gap-2 @min-[68rem]:flex-nowrap"
         >
-            <p class="text-muted-foreground text-sm">
-                📁 {{ colaborador.nombre_completo }} / Expediente
-            </p>
-        </div>
-
-        <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div class="relative min-w-0 flex-1">
-                <Search
-                    class="text-muted-foreground absolute top-2.5 left-2.5 size-4"
-                />
-                <Input
-                    v-model="buscar"
-                    placeholder="Buscar documento por nombre, descripción o quién lo subió…"
-                    class="pl-8"
-                />
-            </div>
-            <div v-if="!mostrandoCarpetas" class="w-full sm:w-48">
-                <SelectSimple v-model="orden" :opciones="opcionesOrden" />
-            </div>
-            <div v-if="puedeVerEliminados" class="w-full sm:w-40">
-                <SelectSimple
-                    :model-value="filtroEstadoActual"
-                    :opciones="opcionesEstado"
-                    @update:model-value="cambiarFiltroEstado"
-                />
-            </div>
-            <SelectorVista v-model="vista" />
-            <Button v-if="puedeAdministrar" size="sm" @click="abrirSubir">
-                <Plus class="size-4" /> Subir documento
-            </Button>
-        </div>
-
-        <!-- Carpetas -->
-        <div
-            v-if="mostrandoCarpetas"
-            class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
-        >
-            <button
-                v-for="c in categorias"
-                :key="c.valor"
-                type="button"
-                :class="[
-                    'flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md',
-                    estiloCategoria(c.valor).clases,
-                ]"
-                @click="abrirCarpeta(c.valor)"
+            <slot name="inicio">
+                <div class="w-full min-w-0 lg:w-auto">
+                    <CambiarPersona :colaborador="colaborador" />
+                </div>
+            </slot>
+            <label
+                class="bg-muted/70 focus-within:bg-background focus-within:ring-primary flex h-11 min-w-0 flex-1 basis-full cursor-text items-center gap-3 rounded-full px-4 transition-shadow focus-within:ring-2 sm:min-w-48 sm:basis-0"
             >
-                <component
-                    :is="estiloCategoria(c.valor).icono"
-                    class="size-6"
+                <Search class="text-muted-foreground size-5 shrink-0" />
+                <input
+                    ref="campoBusqueda"
+                    v-model="buscar"
+                    type="text"
+                    autocomplete="off"
+                    aria-label="Buscar en el expediente"
+                    placeholder="Buscar en el expediente"
+                    class="min-w-0 flex-1 bg-transparent text-base outline-none"
+                    @keydown.down.prevent="mover(1)"
+                    @keydown.up.prevent="mover(-1)"
+                    @keydown.enter.prevent="visorMovil = !!seleccionado"
+                    @keydown.esc.prevent="alEscaparBusqueda"
                 />
-                <div class="min-w-0">
-                    <p class="truncate font-medium">{{ c.etiqueta }}</p>
-                    <p class="text-xs opacity-80">
-                        {{ conteoPorCategoria[c.valor] ?? 0 }}
+                <button
+                    v-if="buscar"
+                    type="button"
+                    class="hover:bg-accent focus-visible:ring-ring -mr-2 flex size-8 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:outline-none"
+                    aria-label="Limpiar búsqueda"
+                    @click="buscar = ''"
+                >
+                    <X class="size-4" />
+                </button>
+                <kbd
+                    v-else
+                    class="text-muted-foreground bg-background hidden rounded-md border px-2 py-0.5 font-sans text-xs lg:block"
+                    title="Pulsa / para buscar"
+                    >/</kbd
+                >
+            </label>
+            <div class="flex w-full items-center gap-1 sm:w-auto">
+                <button
+                    v-if="progreso.total && !viendoEliminados"
+                    type="button"
+                    :aria-pressed="soloFaltantes"
+                    :title="
+                        soloFaltantes ? 'Ver todo' : 'Ver sólo lo que falta'
+                    "
+                    :class="
+                        cn(
+                            'focus-visible:ring-ring flex h-11 items-center gap-2.5 rounded-full py-1 pr-4 pl-1.5 text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none active:scale-95',
+                            soloFaltantes
+                                ? 'bg-accent font-medium'
+                                : 'hover:bg-accent',
+                        )
+                    "
+                    @click="soloFaltantes = !soloFaltantes"
+                >
+                    <svg
+                        viewBox="0 0 36 36"
+                        class="size-8 -rotate-90"
+                        fill="none"
+                        stroke-width="4"
+                        aria-hidden="true"
+                    >
+                        <circle
+                            cx="18"
+                            cy="18"
+                            r="15"
+                            class="stroke-muted-foreground/20"
+                        />
+                        <circle
+                            cx="18"
+                            cy="18"
+                            r="15"
+                            pathLength="100"
+                            stroke-linecap="round"
+                            :stroke-dasharray="`${progreso.completos ? (progreso.completos / progreso.total) * 100 : 0} 100`"
+                            :class="
+                                cn(
+                                    'transition-[stroke-dasharray] duration-700 motion-reduce:transition-none',
+                                    progreso.completos
+                                        ? 'stroke-green-600'
+                                        : 'stroke-transparent',
+                                )
+                            "
+                        />
+                    </svg>
+                    <span class="whitespace-nowrap tabular-nums">
                         {{
-                            (conteoPorCategoria[c.valor] ?? 0) === 1
-                                ? 'documento'
-                                : 'documentos'
+                            progreso.completos === progreso.total
+                                ? 'Completo'
+                                : soloFaltantes
+                                  ? `Faltan ${progreso.total - progreso.completos}`
+                                  : `${progreso.completos} de ${progreso.total}`
+                        }}
+                    </span>
+                </button>
+                <button
+                    v-if="puedeVerEliminados"
+                    type="button"
+                    :class="
+                        cn(
+                            botonBarra,
+                            'exp-bote',
+                            viendoEliminados &&
+                                'bg-destructive/10 text-destructive hover:bg-destructive/20',
+                        )
+                    "
+                    :aria-pressed="viendoEliminados"
+                    aria-label="Ver documentos eliminados"
+                    title="Papelera"
+                    @click="alternarEliminados"
+                >
+                    <svg
+                        viewBox="0 0 24 24"
+                        class="size-5 overflow-visible"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <g class="tapa-bote">
+                            <path d="M4 6h16M9 6V4.5h6V6" />
+                        </g>
+                        <path d="M6 9l1 11h10l1-11M10 12.5v4M14 12.5v4" />
+                    </svg>
+                </button>
+                <button
+                    type="button"
+                    :class="cn(botonBarra, 'crece hidden lg:flex')"
+                    :aria-pressed="ampliada"
+                    :aria-label="
+                        ampliada ? 'Salir de pantalla completa' : 'Ampliar'
+                    "
+                    :title="ampliada ? 'Reducir (Esc)' : 'Ampliar'"
+                    @click="ampliada = !ampliada"
+                >
+                    <component
+                        :is="ampliada ? Minimize2 : Maximize2"
+                        class="size-4.5"
+                    />
+                </button>
+                <button
+                    v-if="puedeAdministrar"
+                    type="button"
+                    class="exp-accion sube bg-primary text-primary-foreground hover:bg-primary-hover focus-visible:ring-ring ml-auto flex h-11 items-center gap-2 rounded-full px-5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:ml-1"
+                    @click="abrirSubir()"
+                >
+                    <Upload class="size-4.5" /> Agregar
+                </button>
+            </div>
+        </div>
+
+        <div
+            data-mesa
+            class="flex min-h-0 flex-1 scroll-mt-4 flex-col overflow-hidden rounded-xl border"
+        >
+            <div
+                v-if="!renglones.length && !panel"
+                class="flex min-h-80 flex-1 flex-col items-center justify-center gap-4 p-6 text-center"
+            >
+                <CarpetaFisica
+                    class="[--ancho:9rem]"
+                    :color="estiloDocumento(null).color"
+                    :hojas="0"
+                    abierta
+                />
+                <p class="max-w-sm text-sm" role="status">
+                    <template v-if="terminos.length"
+                        >Ningún documento coincide con «{{
+                            buscar.trim()
+                        }}».</template
+                    >
+                    <template v-else-if="viendoEliminados"
+                        >No hay documentos eliminados.</template
+                    >
+                    <template v-else-if="soloFaltantes"
+                        >No falta ningún documento.</template
+                    >
+                    <template v-else>Este expediente está vacío.</template>
+                </p>
+                <Button
+                    v-if="terminos.length"
+                    variant="outline"
+                    @click="
+                        buscar = '';
+                        soloFaltantes = false;
+                    "
+                    >Ver toda la lista</Button
+                >
+                <Button
+                    v-else-if="soloFaltantes"
+                    variant="outline"
+                    @click="soloFaltantes = false"
+                    >Ver toda la lista</Button
+                >
+            </div>
+
+            <div
+                v-else
+                :class="
+                    cn(
+                        'flex min-h-0 flex-1',
+                        (panel || visorMovil) && 'max-sm:min-h-[80dvh]',
+                    )
+                "
+            >
+                <ListaDocumentos
+                    :class="
+                        cn(
+                            '@lg:max-w-56 @lg:border-r @3xl:max-w-72 @5xl:max-w-88',
+                            comparado && !panel && '@5xl:max-w-64',
+                            (panel || visorMovil) && '@max-lg:hidden',
+                        )
+                    "
+                    :renglones="renglones"
+                    :seleccionado-id="panel === 'subir' ? null : seleccionadoId"
+                    :comparado-id="comparadoId"
+                    :subiendo-tipo-id="
+                        panel === 'subir' ? inicialSubida.tipoId : null
+                    "
+                    :terminos="terminos"
+                    :base="base"
+                    :puede-descargar="puedeDescargar"
+                    :puede-administrar="puedeAdministrar && !viendoEliminados"
+                    :puede-configurar="puedeConfigurar"
+                    @subir="abrirSubir"
+                    @elegir="elegir"
+                    @mover="mover"
+                />
+                <PanelSubir
+                    v-if="panel === 'subir'"
+                    :key="claveSubida"
+                    :base="base"
+                    :tipos="activos"
+                    :documentos="documentos"
+                    :inicial="inicialSubida"
+                    @subido="alSubir"
+                    @cerrar="panel = null"
+                />
+                <PanelVersion
+                    v-else-if="panel === 'version' && seleccionado"
+                    :key="`version-${seleccionado.id}`"
+                    :base="base"
+                    :documento="seleccionado"
+                    :clave="claveDe(seleccionado)"
+                    @cerrar="panel = null"
+                />
+                <PanelEditar
+                    v-else-if="panel === 'editar' && seleccionado"
+                    :key="`editar-${seleccionado.id}`"
+                    :base="base"
+                    :documento="seleccionado"
+                    :tipos="tipos"
+                    :documentos="documentos"
+                    @cerrar="panel = null"
+                />
+                <div
+                    v-else-if="seleccionado"
+                    :class="
+                        cn(
+                            'flex min-w-0 flex-1 @3xl:divide-x',
+                            !visorMovil && '@max-lg:hidden',
+                        )
+                    "
+                >
+                    <VisorDocumento
+                        :documento="seleccionado"
+                        :base="base"
+                        :archivos="archivos"
+                        :puede-administrar="puedeAdministrar"
+                        :puede-descargar="puedeDescargar"
+                        :posicion="{ indice, total: visibles.length }"
+                        :sentido="sentido"
+                        @mover="mover"
+                        @comparar="comparar"
+                        @cerrar="visorMovil = false"
+                        @nueva-version="panel = 'version'"
+                        @editar="panel = 'editar'"
+                        @alternar-estado="alternarEstado(seleccionado)"
+                    />
+                    <VisorDocumento
+                        v-if="comparado"
+                        class="@max-3xl:hidden"
+                        :documento="comparado"
+                        :base="base"
+                        :archivos="archivos"
+                        :puede-administrar="false"
+                        :puede-descargar="puedeDescargar"
+                        fijado
+                        @cerrar="comparadoId = null"
+                    />
+                </div>
+                <div
+                    v-else
+                    class="bg-muted/60 flex min-w-0 flex-1 flex-col items-center justify-center gap-5 p-6 text-center @max-lg:hidden"
+                >
+                    <CarpetaFisica
+                        class="[--ancho:9rem]"
+                        :color="estiloDocumento(null).color"
+                        :hojas="0"
+                        abierta
+                    />
+                    <p class="text-muted-foreground max-w-xs text-sm">
+                        {{
+                            puedeAdministrar
+                                ? 'Toca un documento de la lista para subirlo, o suelta aquí el archivo.'
+                                : 'Todavía no hay documentos entregados.'
                         }}
                     </p>
                 </div>
-            </button>
+            </div>
         </div>
 
-        <!-- Breadcrumb de carpeta abierta -->
-        <div v-else-if="carpetaActiva" class="flex items-center gap-2 text-sm">
-            <Button variant="ghost" size="sm" @click="carpetaActiva = null">
-                <ArrowLeft class="size-4" /> Expediente
-            </Button>
-            <span class="text-muted-foreground">/</span>
-            <component
-                :is="estiloCategoria(carpetaActiva).icono"
-                class="size-4"
-            />
-            <span class="font-medium">{{
-                etiquetaCategoria(carpetaActiva)
-            }}</span>
-            <span class="text-muted-foreground"
-                >({{ documentosMostrados.length }})</span
-            >
-        </div>
-
-        <!-- Documentos -->
-        <template v-if="!mostrandoCarpetas">
-            <EstadoVacio
-                v-if="!documentosMostrados.length"
-                titulo="No hay documentos"
-                :descripcion="
-                    buscar.trim()
-                        ? 'No encontramos documentos con ese criterio.'
-                        : 'Todavía no se han subido documentos en esta carpeta.'
-                "
-            >
-                <template #acciones>
-                    <Button
-                        v-if="puedeAdministrar"
-                        size="sm"
-                        @click="abrirSubir"
-                    >
-                        Subir documento
-                    </Button>
-                </template>
-            </EstadoVacio>
-
+        <Transition name="exp-aviso">
             <div
-                v-else-if="vista === 'cards'"
-                class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+                v-if="eliminado"
+                class="bg-foreground text-background absolute inset-x-4 bottom-20 z-20 mx-auto flex w-fit max-w-full items-center gap-3 rounded-full py-1.5 pr-1.5 pl-5 text-sm shadow-lg"
+                role="status"
             >
-                <div
-                    v-for="d in documentosMostrados"
-                    :key="d.id"
-                    :class="[
-                        'flex flex-col gap-2 rounded-xl border p-4 transition-shadow hover:shadow-sm',
-                        d.activo ? '' : 'bg-muted/40 opacity-70',
-                    ]"
+                <span class="truncate"
+                    >Eliminaste «{{ eliminado.nombre }}»</span
                 >
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="flex min-w-0 items-start gap-2">
-                            <component
-                                :is="
-                                    iconoDocumento(d.version_actual?.mime ?? '')
-                                "
-                                class="text-muted-foreground mt-0.5 size-5 shrink-0"
-                            />
-                            <div class="min-w-0">
-                                <p class="truncate font-medium">
-                                    {{ d.nombre }}
-                                </p>
-                                <p class="text-muted-foreground text-xs">
-                                    {{ etiquetaCategoria(d.categoria) }}
-                                </p>
-                            </div>
-                        </div>
-                        <Badge v-if="!d.activo" variant="secondary"
-                            >Eliminado</Badge
-                        >
-                    </div>
-
-                    <p
-                        v-if="d.descripcion"
-                        class="text-muted-foreground text-sm text-pretty"
-                    >
-                        {{ d.descripcion }}
-                    </p>
-
-                    <div
-                        v-if="d.version_actual"
-                        class="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs"
-                    >
-                        <span class="font-mono uppercase">{{
-                            d.version_actual.extension
-                        }}</span>
-                        <span>·</span>
-                        <span>{{
-                            formatoPeso(d.version_actual.peso_bytes)
-                        }}</span>
-                        <span>·</span>
-                        <span
-                            >v{{ d.version_actual.version
-                            }}<template v-if="d.total_versiones > 1">
-                                ({{ d.total_versiones }})</template
-                            ></span
-                        >
-                        <span
-                            >·
-                            {{ formatoFecha(d.version_actual.subido_en) }}</span
-                        >
-                    </div>
-                    <p v-else class="text-destructive text-xs">
-                        Sin archivo disponible.
-                    </p>
-                    <p class="text-muted-foreground text-xs">
-                        Subido por: {{ d.version_actual?.subido_por ?? '—' }}
-                    </p>
-
-                    <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                        <Button
-                            v-if="
-                                puedeDescargar &&
-                                d.version_actual?.puede_previsualizar
-                            "
-                            size="sm"
-                            @click="abrirPreview(d)"
-                        >
-                            <Eye class="size-3.5" /> Ver
-                        </Button>
-                        <DropdownMenu>
-                            <DropdownMenuTrigger as-child>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    aria-label="Más acciones del documento"
-                                >
-                                    <MoreHorizontal class="size-3.5" />
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuItem
-                                    v-if="puedeDescargar && d.version_actual"
-                                    as-child
-                                >
-                                    <a
-                                        :href="`${base}/${d.id}/descargar`"
-                                        class="flex w-full cursor-pointer items-center"
-                                    >
-                                        <Download class="mr-2 size-4" />
-                                        Descargar
-                                    </a>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                    v-if="puedeAdministrar"
-                                    @click="abrirNuevaVersion(d)"
-                                >
-                                    <UploadCloud class="mr-2 size-4" /> Nueva
-                                    versión
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                    v-if="puedeAdministrar"
-                                    @click="abrirEditar(d)"
-                                >
-                                    <Pencil class="mr-2 size-4" /> Editar
-                                    información
-                                </DropdownMenuItem>
-                                <DropdownMenuItem @click="abrirHistorial(d)">
-                                    <History class="mr-2 size-4" /> Historial
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator
-                                    v-if="puedeAdministrar"
-                                />
-                                <DropdownMenuItem
-                                    v-if="puedeAdministrar"
-                                    variant="destructive"
-                                    @click="alternarEstado(d)"
-                                >
-                                    <Power class="mr-2 size-4" />
-                                    {{ d.activo ? 'Eliminar' : 'Restaurar' }}
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </div>
-                </div>
-            </div>
-
-            <div v-else class="flex flex-col divide-y rounded-xl border">
-                <div
-                    v-for="d in documentosMostrados"
-                    :key="d.id"
-                    :class="[
-                        'flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm',
-                        d.activo ? '' : 'bg-muted/30 opacity-70',
-                    ]"
+                <button
+                    type="button"
+                    class="exp-accion bg-background/15 hover:bg-background/25 focus-visible:ring-background h-9 shrink-0 rounded-full px-4 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+                    @click="deshacerEliminado"
                 >
-                    <component
-                        :is="iconoDocumento(d.version_actual?.mime ?? '')"
-                        class="text-muted-foreground size-5 shrink-0"
-                    />
-                    <div class="min-w-0 flex-1">
-                        <p class="truncate font-medium">{{ d.nombre }}</p>
-                        <p class="text-muted-foreground truncate text-xs">
-                            v{{ d.version_actual?.version ?? '—' }} ·
-                            {{
-                                d.version_actual
-                                    ? formatoPeso(d.version_actual.peso_bytes)
-                                    : '—'
-                            }}
-                            ·
-                            {{
-                                d.version_actual
-                                    ? formatoFecha(d.version_actual.subido_en)
-                                    : '—'
-                            }}
-                            · Subido por
-                            {{ d.version_actual?.subido_por ?? '—' }}
-                        </p>
-                    </div>
-                    <Badge v-if="!d.activo" variant="secondary"
-                        >Eliminado</Badge
-                    >
-                    <Button
-                        v-if="
-                            puedeDescargar &&
-                            d.version_actual?.puede_previsualizar
-                        "
-                        variant="outline"
-                        size="sm"
-                        @click="abrirPreview(d)"
-                    >
-                        <Eye class="size-3.5" />
-                    </Button>
-                    <DropdownMenu>
-                        <DropdownMenuTrigger as-child>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                aria-label="Más acciones del documento"
-                            >
-                                <MoreHorizontal class="size-3.5" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                                v-if="puedeDescargar && d.version_actual"
-                                as-child
-                            >
-                                <a
-                                    :href="`${base}/${d.id}/descargar`"
-                                    class="flex w-full cursor-pointer items-center"
-                                >
-                                    <Download class="mr-2 size-4" /> Descargar
-                                </a>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                v-if="puedeAdministrar"
-                                @click="abrirNuevaVersion(d)"
-                            >
-                                <UploadCloud class="mr-2 size-4" /> Nueva
-                                versión
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                v-if="puedeAdministrar"
-                                @click="abrirEditar(d)"
-                            >
-                                <Pencil class="mr-2 size-4" /> Editar
-                                información
-                            </DropdownMenuItem>
-                            <DropdownMenuItem @click="abrirHistorial(d)">
-                                <History class="mr-2 size-4" /> Historial
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator v-if="puedeAdministrar" />
-                            <DropdownMenuItem
-                                v-if="puedeAdministrar"
-                                variant="destructive"
-                                @click="alternarEstado(d)"
-                            >
-                                <Power class="mr-2 size-4" />
-                                {{ d.activo ? 'Eliminar' : 'Restaurar' }}
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                </div>
+                    Deshacer
+                </button>
             </div>
-        </template>
+        </Transition>
 
-        <!-- Subir documento -->
-        <Dialog :open="modalSubir" @update:open="alCambiarAperturaSubir">
-            <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-                <DialogHeader>
-                    <DialogTitle>Subir documento</DialogTitle>
-                    <DialogDescription>
-                        El documento se guarda en la carpeta elegida y queda
-                        disponible sólo para quien tenga permiso de verlo.
-                    </DialogDescription>
-                </DialogHeader>
-                <form class="space-y-4" @submit.prevent="enviarSubir">
-                    <div class="grid gap-1.5">
-                        <Label for="ee-categoria">Carpeta / categoría</Label>
-                        <SelectSimple
-                            id="ee-categoria"
-                            v-model="formSubir.categoria"
-                            :opciones="categorias"
-                        />
-                        <InputError :message="formSubir.errors.categoria" />
-                    </div>
-                    <div class="grid gap-1.5">
-                        <Label for="ee-nombre">Nombre del documento</Label>
-                        <Input
-                            id="ee-nombre"
-                            v-model="formSubir.nombre"
-                            required
-                        />
-                        <InputError :message="formSubir.errors.nombre" />
-                    </div>
-                    <div class="grid gap-1.5">
-                        <Label for="ee-descripcion"
-                            >Descripción (opcional)</Label
-                        >
-                        <textarea
-                            id="ee-descripcion"
-                            v-model="formSubir.descripcion"
-                            rows="2"
-                            class="border-input bg-background rounded-md border px-3 py-2 text-base md:text-sm"
-                        />
-                        <InputError :message="formSubir.errors.descripcion" />
-                    </div>
-                    <div class="grid gap-1.5">
-                        <Label for="ee-archivo">Archivo</Label>
-                        <SubidaArchivo
-                            id="ee-archivo"
-                            v-model="formSubir.archivo"
-                            tipo="documento"
-                            formatos-etiqueta="PDF, JPG, PNG, WEBP, XLS, XLSX, DOC, DOCX, CSV o TXT"
-                            :peso-maximo-mb="10"
-                            :cargando="formSubir.processing"
-                            :invalido="!!formSubir.errors.archivo"
-                        />
-                        <InputError :message="formSubir.errors.archivo" />
-                        <div
-                            v-if="formSubir.progress"
-                            class="bg-muted h-1.5 w-full overflow-hidden rounded-full"
-                        >
-                            <div
-                                class="bg-primary h-full transition-all"
-                                :style="{
-                                    width:
-                                        (formSubir.progress.percentage ?? 0) +
-                                        '%',
-                                }"
-                            />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            :disabled="formSubir.processing"
-                            @click="alCambiarAperturaSubir(false)"
-                            >Cancelar</Button
-                        >
-                        <Button type="submit" :disabled="formSubir.processing">
-                            {{ formSubir.processing ? 'Subiendo…' : 'Subir' }}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-
-        <!-- Nueva versión -->
-        <Dialog :open="modalVersion" @update:open="alCambiarAperturaVersion">
-            <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-                <DialogHeader>
-                    <DialogTitle
-                        >Nueva versión de "{{
-                            documentoVersion?.nombre
-                        }}"</DialogTitle
-                    >
-                    <DialogDescription>
-                        Se conservarán las versiones anteriores: no se borra ni
-                        se reemplaza nada del historial.
-                    </DialogDescription>
-                </DialogHeader>
-                <form class="space-y-4" @submit.prevent="enviarVersion">
-                    <div class="grid gap-1.5">
-                        <Label for="ee-archivo-version">Archivo nuevo</Label>
-                        <SubidaArchivo
-                            id="ee-archivo-version"
-                            v-model="formVersion.archivo"
-                            tipo="documento"
-                            formatos-etiqueta="PDF, JPG, PNG, WEBP, XLS, XLSX, DOC, DOCX, CSV o TXT"
-                            :peso-maximo-mb="10"
-                            :cargando="formVersion.processing"
-                            :invalido="!!formVersion.errors.archivo"
-                        />
-                        <InputError :message="formVersion.errors.archivo" />
-                        <div
-                            v-if="formVersion.progress"
-                            class="bg-muted h-1.5 w-full overflow-hidden rounded-full"
-                        >
-                            <div
-                                class="bg-primary h-full transition-all"
-                                :style="{
-                                    width:
-                                        (formVersion.progress.percentage ?? 0) +
-                                        '%',
-                                }"
-                            />
-                        </div>
-                    </div>
-                    <div class="grid gap-1.5">
-                        <Label for="ee-comentario">Comentario (opcional)</Label>
-                        <textarea
-                            id="ee-comentario"
-                            v-model="formVersion.comentario"
-                            rows="2"
-                            class="border-input bg-background rounded-md border px-3 py-2 text-base md:text-sm"
-                        />
-                        <InputError :message="formVersion.errors.comentario" />
-                    </div>
-                    <DialogFooter>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            :disabled="formVersion.processing"
-                            @click="alCambiarAperturaVersion(false)"
-                            >Cancelar</Button
-                        >
-                        <Button
-                            type="submit"
-                            :disabled="formVersion.processing"
-                        >
-                            {{
-                                formVersion.processing
-                                    ? 'Guardando…'
-                                    : 'Guardar versión'
-                            }}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-
-        <!-- Editar metadatos -->
-        <Dialog v-model:open="modalEditar">
-            <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-                <DialogHeader>
-                    <DialogTitle>Editar documento</DialogTitle>
-                    <DialogDescription>
-                        Cambia el nombre, la carpeta o la descripción. El
-                        archivo actual no se modifica aquí.
-                    </DialogDescription>
-                </DialogHeader>
-                <form class="space-y-4" @submit.prevent="enviarEditar">
-                    <div class="grid gap-1.5">
-                        <Label for="ee-categoria-editar"
-                            >Carpeta / categoría</Label
-                        >
-                        <template v-if="categoriaEditarBloqueada">
-                            <p
-                                class="border-input bg-muted/40 text-muted-foreground rounded-md border px-3 py-2 text-sm"
-                            >
-                                {{ etiquetaCategoria(formEditar.categoria) }}
-                            </p>
-                            <p class="text-muted-foreground text-xs">
-                                Esta categoría queda fija después de registrar
-                                la primera versión del documento.
-                            </p>
-                        </template>
-                        <SelectSimple
-                            v-else
-                            id="ee-categoria-editar"
-                            v-model="formEditar.categoria"
-                            :opciones="categorias"
-                        />
-                        <InputError :message="formEditar.errors.categoria" />
-                    </div>
-                    <div class="grid gap-1.5">
-                        <Label for="ee-nombre-editar"
-                            >Nombre del documento</Label
-                        >
-                        <Input
-                            id="ee-nombre-editar"
-                            v-model="formEditar.nombre"
-                            required
-                        />
-                        <InputError :message="formEditar.errors.nombre" />
-                    </div>
-                    <div class="grid gap-1.5">
-                        <Label for="ee-descripcion-editar"
-                            >Descripción (opcional)</Label
-                        >
-                        <textarea
-                            id="ee-descripcion-editar"
-                            v-model="formEditar.descripcion"
-                            rows="2"
-                            class="border-input bg-background rounded-md border px-3 py-2 text-base md:text-sm"
-                        />
-                        <InputError :message="formEditar.errors.descripcion" />
-                    </div>
-                    <DialogFooter>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            :disabled="formEditar.processing"
-                            @click="modalEditar = false"
-                            >Cancelar</Button
-                        >
-                        <Button type="submit" :disabled="formEditar.processing"
-                            >Guardar cambios</Button
-                        >
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-
-        <!-- Eliminar documento (confirmación) -->
-        <Dialog v-model:open="modalEliminar">
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle
-                        >¿Eliminar "{{
-                            documentoAEliminar?.nombre
-                        }}"?</DialogTitle
-                    >
-                    <DialogDescription>
-                        El documento dejará de mostrarse en el expediente
-                        activo. Podrás restaurarlo cuando quieras y su historial
-                        de versiones se conserva completo.
-                    </DialogDescription>
-                </DialogHeader>
-                <DialogFooter>
-                    <Button
-                        variant="ghost"
-                        :disabled="procesandoEliminar"
-                        @click="modalEliminar = false"
-                    >
-                        Cancelar
-                    </Button>
-                    <Button
-                        variant="destructive"
-                        :disabled="procesandoEliminar"
-                        @click="confirmarEliminar"
-                    >
-                        Eliminar
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-
-        <PreviewDocumentoDialog
-            v-model:open="modalPreview"
-            :nombre="documentoPreview?.nombre ?? ''"
-            :version="documentoPreview?.version_actual ?? null"
-            :ver-url="`${base}/${documentoPreview?.id}/ver`"
-            :descargar-url="`${base}/${documentoPreview?.id}/descargar`"
-        />
-
-        <HistorialVersionesSheet
-            v-model:open="modalHistorial"
-            :nombre="documentoHistorial?.nombre ?? ''"
-            :versiones-url="`${base}/${documentoHistorial?.id}/versiones`"
-            :descargar-version-url-base="`${base}/${documentoHistorial?.id}/versiones`"
-        />
+        <div
+            v-if="arrastrando"
+            class="bg-background/90 pointer-events-none absolute inset-x-0 top-16 bottom-0 z-30 flex flex-col items-center justify-center gap-6 rounded-xl @5xl:left-88"
+        >
+            <CarpetaFisica
+                class="[--ancho:11rem]"
+                :color="estiloDocumento(null).color"
+                :hojas="3"
+                abierta
+            />
+            <p class="text-lg font-medium">
+                Suéltalo aquí, o sobre su lugar en la lista
+            </p>
+        </div>
     </div>
 </template>

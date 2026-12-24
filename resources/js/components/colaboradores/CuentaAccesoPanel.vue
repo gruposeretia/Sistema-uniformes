@@ -2,10 +2,12 @@
 import { useForm } from '@inertiajs/vue3';
 import { KeyRound, Link2Off } from '@lucide/vue';
 import { ref } from 'vue';
+import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
 import AyudaTooltip from '@/components/sistema/AyudaTooltip.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
+import { COLOR } from '@/lib/estilosPerfil';
 
 type Cuenta = { id: number; name: string; email: string };
 
@@ -57,9 +59,8 @@ function guardar(usuarioId: number | null): void {
 </script>
 
 <template>
-    <section class="rounded-xl border p-4">
-        <h2 class="mb-1 flex items-center gap-2 text-sm font-semibold">
-            <KeyRound class="text-muted-foreground size-4" />
+    <section>
+        <h2 class="mb-2 flex items-center gap-2 font-semibold">
             Cuenta de acceso asociada
             <AyudaTooltip
                 texto="Usuario del sistema que representa a este colaborador. Define qué es «su custodia» cuando entrega desde su custodia a otras personas. Una cuenta sólo puede representar a un colaborador."
@@ -67,13 +68,24 @@ function guardar(usuarioId: number | null): void {
             />
         </h2>
 
-        <div v-if="usuario" class="text-sm">
-            <p class="font-medium">{{ usuario.name }}</p>
-            <p class="text-muted-foreground">{{ usuario.email }}</p>
+        <div
+            class="pf-pieza group flex items-center gap-3.5 py-2 text-sm"
+            :style="{ '--i': 6 }"
+        >
+            <FichaIcono
+                :icono="KeyRound"
+                :color="usuario ? COLOR.verde : COLOR.neutro"
+            />
+            <div v-if="usuario" class="min-w-0">
+                <p class="font-medium break-words">{{ usuario.name }}</p>
+                <p class="text-muted-foreground break-words">
+                    {{ usuario.email }}
+                </p>
+            </div>
+            <p v-else class="text-muted-foreground">
+                Sin cuenta de acceso vinculada.
+            </p>
         </div>
-        <p v-else class="text-muted-foreground text-sm">
-            Sin cuenta de acceso vinculada.
-        </p>
 
         <template v-if="puedeAdministrar">
             <div v-if="editando" class="mt-3 grid gap-2 sm:max-w-md">

@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $id
  * @property int $colaborador_id
  * @property CategoriaDocumentoExpediente $categoria
+ * @property int|null $tipo_documento_id
  * @property string $nombre
  * @property string|null $descripcion
  * @property bool $activo
@@ -30,6 +31,7 @@ class DocumentoExpediente extends Model
     protected $fillable = [
         'colaborador_id',
         'categoria',
+        'tipo_documento_id',
         'nombre',
         'descripcion',
         'activo',
@@ -50,6 +52,16 @@ class DocumentoExpediente extends Model
     public function colaborador(): BelongsTo
     {
         return $this->belongsTo(Colaborador::class);
+    }
+
+    /**
+     * `null` sólo en documentos anteriores a la lista de documentación.
+     *
+     * @return BelongsTo<TipoDocumentoExpediente, $this>
+     */
+    public function tipo(): BelongsTo
+    {
+        return $this->belongsTo(TipoDocumentoExpediente::class, 'tipo_documento_id');
     }
 
     /**

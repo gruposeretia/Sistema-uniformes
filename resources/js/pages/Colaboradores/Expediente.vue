@@ -3,21 +3,21 @@ import { Head, Link } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 import ExpedienteExplorer from '@/components/colaboradores/ExpedienteExplorer.vue';
 import type {
-    Categoria,
     ColaboradorMini,
     Documento,
-} from '@/components/colaboradores/ExpedienteExplorer.vue';
+    TipoDocumento,
+} from '@/lib/expediente';
 import { Button } from '@/components/ui/button';
 
 /**
- * Acceso directo (deep-link) al expediente sin pasar por el perfil. La
- * experiencia principal vive integrada en `Colaboradores/Detalle.vue`
- * (pestaña "Expediente"); esta página se conserva para no romper enlaces ya
- * compartidos, reusando el mismo `ExpedienteExplorer`.
+ * Expediente a página completa: destino de los enlaces directos y del salto de
+ * una persona a otra (`CambiarPersona`). La pestaña "Expediente" del perfil usa
+ * el mismo `ExpedienteExplorer`.
  */
 defineProps<{
     colaborador: ColaboradorMini;
-    categorias: Categoria[];
+    tipos: TipoDocumento[];
+    puedeConfigurar: boolean;
     documentos: Documento[];
     puedeAdministrar: boolean;
     puedeDescargar: boolean;
@@ -47,13 +47,13 @@ defineOptions({
 
         <ExpedienteExplorer
             :colaborador="colaborador"
-            :categorias="categorias"
+            :tipos="tipos"
+            :puede-configurar="puedeConfigurar"
             :documentos="documentos"
             :puede-administrar="puedeAdministrar"
             :puede-descargar="puedeDescargar"
             :puede-ver-eliminados="puedeVerEliminados"
             :filtro-estado="filtroEstado"
-            mostrar-encabezado
         />
     </div>
 </template>

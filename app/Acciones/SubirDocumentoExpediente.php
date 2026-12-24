@@ -2,9 +2,9 @@
 
 namespace App\Acciones;
 
-use App\Enums\CategoriaDocumentoExpediente;
 use App\Models\Colaborador;
 use App\Models\DocumentoExpediente;
+use App\Models\TipoDocumentoExpediente;
 use App\Models\User;
 use App\Models\VersionDocumentoExpediente;
 use App\Models\VersionExpedienteEmpresa;
@@ -27,14 +27,14 @@ class SubirDocumentoExpediente
 
     public function ejecutar(
         Colaborador $colaborador,
-        CategoriaDocumentoExpediente $categoria,
+        TipoDocumentoExpediente $tipo,
         string $nombre,
         ?string $descripcion,
         UploadedFile $archivo,
         User $usuario,
     ): DocumentoExpediente {
         $extension = strtolower((string) $archivo->getClientOriginalExtension());
-        $ruta = $this->guardarArchivo($colaborador, $categoria, $archivo, $extension);
+        $ruta = $this->guardarArchivo($colaborador, $tipo, $archivo, $extension);
         $hash = hash_file('sha256', $archivo->getRealPath());
 
         if ($hash === false) {
@@ -42,10 +42,11 @@ class SubirDocumentoExpediente
         }
 
         try {
-            return DB::transaction(function () use ($colaborador, $categoria, $nombre, $descripcion, $archivo, $usuario, $ruta, $hash, $extension): DocumentoExpediente {
+            return DB::transaction(function () use ($colaborador, $tipo, $nombre, $descripcion, $archivo, $usuario, $ruta, $hash, $extension): DocumentoExpediente {
                 $documento = DocumentoExpediente::query()->create([
                     'colaborador_id' => $colaborador->getKey(),
-                    'categoria' => $categoria,
+                    'categoria' => $tipo->categoria,
+                    'tipo_documento_id' => $tipo->getKey(),
                     'nombre' => $nombre,
                     'descripcion' => $descripcion,
                     'creado_por' => $usuario->getKey(),
@@ -75,7 +76,7 @@ class SubirDocumentoExpediente
                     'tipo_entidad' => DocumentoExpediente::class,
                     'entidad_id' => $documento->getKey(),
                     'empresa_id' => $colaborador->empresa_id,
-                    'descripcion' => 'Documento "'.$nombre.'" subido al expediente de '.$colaborador->nombre_completo.' ('.$categoria->etiqueta().')',
+                    'descripcion' => 'Documento "'.$nombre.'" subido al expediente de '.$colaborador->nombre_completo.' ('.$tipo->nombre.')',
                 ]);
 
                 return $documento;
@@ -87,12 +88,12 @@ class SubirDocumentoExpediente
         }
     }
 
-    private function guardarArchivo(Colaborador $colaborador, CategoriaDocumentoExpediente $categoria, UploadedFile $archivo, string $extension): string
+    private function guardarArchivo(Colaborador $colaborador, TipoDocumentoExpediente $tipo, UploadedFile $archivo, string $extension): string
     {
         $nombreArchivo = Str::uuid().($extension !== '' ? '.'.$extension : '');
 
         $ruta = $archivo->storeAs(
-            "expedientes/{$colaborador->getKey()}/{$categoria->value}",
+            "expedientes/{$colaborador->getKey()}/{$tipo->categoria->value}",
             $nombreArchivo,
             'local',
         );

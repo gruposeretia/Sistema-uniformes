@@ -33,6 +33,7 @@ use App\Http\Controllers\ServicioController;
 use App\Http\Controllers\SucursalController;
 use App\Http\Controllers\TallaController;
 use App\Http\Controllers\TipoActivoController;
+use App\Http\Controllers\TipoDocumentoExpedienteController;
 use App\Http\Controllers\UnidadActivoController;
 use App\Http\Controllers\UsuarioController;
 use Illuminate\Support\Facades\Route;
@@ -83,6 +84,9 @@ Route::middleware(['auth', 'verified', 'usuario.activo'])->group(function (): vo
     Route::put('colaboradores/{colaborador}/cuenta', [CuentaColaboradorController::class, 'actualizar'])->name('colaboradores.cuenta.actualizar');
 
     // Expediente digital del colaborador
+    Route::post('expediente-tipos', [TipoDocumentoExpedienteController::class, 'store'])->name('expediente-tipos.store');
+    Route::put('expediente-tipos/{tipo}', [TipoDocumentoExpedienteController::class, 'update'])->name('expediente-tipos.update');
+    Route::delete('expediente-tipos/{tipo}', [TipoDocumentoExpedienteController::class, 'destroy'])->name('expediente-tipos.destroy');
     Route::get('colaboradores/{colaborador}/expediente', [DocumentoExpedienteController::class, 'index'])->name('colaboradores.expediente.index');
     Route::post('colaboradores/{colaborador}/expediente', [DocumentoExpedienteController::class, 'store'])->name('colaboradores.expediente.store');
     Route::post('colaboradores/{colaborador}/expediente/{documento}/version', [DocumentoExpedienteController::class, 'nuevaVersion'])->name('colaboradores.expediente.version');
@@ -92,6 +96,8 @@ Route::middleware(['auth', 'verified', 'usuario.activo'])->group(function (): vo
     Route::get('colaboradores/{colaborador}/expediente/{documento}/ver', [DocumentoExpedienteController::class, 'ver'])->name('colaboradores.expediente.ver');
     Route::get('colaboradores/{colaborador}/expediente/{documento}/versiones', [DocumentoExpedienteController::class, 'versiones'])->name('colaboradores.expediente.versiones');
     Route::get('colaboradores/{colaborador}/expediente/{documento}/versiones/{version}/descargar', [DocumentoExpedienteController::class, 'descargarVersion'])->name('colaboradores.expediente.version-descargar');
+    Route::get('colaboradores/{colaborador}/expediente/{documento}/versiones/{version}/ver', [DocumentoExpedienteController::class, 'verVersion'])->name('colaboradores.expediente.version-ver');
+    Route::get('colaboradores/{colaborador}/expediente/{documento}/versiones/{version}/miniatura', [DocumentoExpedienteController::class, 'miniatura'])->name('colaboradores.expediente.version-miniatura');
 
     Route::get('colaboradores/{colaborador}/historico', [ColaboradorController::class, 'historico'])->name('colaboradores.historico');
 

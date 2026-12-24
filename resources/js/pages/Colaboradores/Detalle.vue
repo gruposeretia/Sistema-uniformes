@@ -7,32 +7,32 @@ import {
     ArrowLeftRight,
     ArrowUpRight,
     Boxes,
-    Building2,
     Camera,
-    ChevronRight,
-    FileText,
+    ChevronsUpDown,
     FolderOpen,
+    History,
     MapPin,
-    Mail,
-    Package,
+    PackageCheck,
     Power,
-    RefreshCcw,
-    ScrollText,
-    Truck,
+    Undo2,
+    UserRound,
 } from '@lucide/vue';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import CambiarEmpresaDialog from '@/components/colaboradores/CambiarEmpresaDialog.vue';
 import CambiarFotoDialog from '@/components/colaboradores/CambiarFotoDialog.vue';
 import CuentaAccesoPanel from '@/components/colaboradores/CuentaAccesoPanel.vue';
 import CustodiaPanel from '@/components/colaboradores/CustodiaPanel.vue';
+import DatosColaborador from '@/components/colaboradores/DatosColaborador.vue';
 import DialogCambiarServicio from '@/components/colaboradores/DialogCambiarServicio.vue';
+import CambiarPersona from '@/components/colaboradores/expediente/CambiarPersona.vue';
+import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
 import ExpedienteExplorer from '@/components/colaboradores/ExpedienteExplorer.vue';
 import FormularioColaborador from '@/components/colaboradores/FormularioColaborador.vue';
 import type { ColaboradorEditable } from '@/components/colaboradores/FormularioColaborador.vue';
-import type {
-    Categoria,
-    Documento,
-} from '@/components/colaboradores/ExpedienteExplorer.vue';
+import LineaLaboral from '@/components/colaboradores/LineaLaboral.vue';
+import type { Periodo } from '@/components/colaboradores/LineaLaboral.vue';
+import PestanasPerfil from '@/components/colaboradores/PestanasPerfil.vue';
+import type { Pestana } from '@/components/colaboradores/PestanasPerfil.vue';
 import BotonEditar from '@/components/sistema/BotonEditar.vue';
 import BotonEliminar from '@/components/sistema/BotonEliminar.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -47,7 +47,8 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useInitials } from '@/composables/useInitials';
-import { cn } from '@/lib/utils';
+import { COLOR } from '@/lib/estilosPerfil';
+import type { Documento, TipoDocumento } from '@/lib/expediente';
 
 type ColaboradorPerfil = ColaboradorEditable & {
     empresa_nombre: string | null;
@@ -63,7 +64,8 @@ type ExpedientePayload = {
     nombre_completo: string;
     numero_empleado: string;
     foto_url: string | null;
-    categorias: Categoria[];
+    tipos: TipoDocumento[];
+    puedeConfigurar: boolean;
     documentos: Documento[];
     puedeAdministrar: boolean;
     puedeDescargar: boolean;
@@ -116,6 +118,8 @@ const props = defineProps<{
         activos_asignados: number;
     };
     historicoPorEmpresa: HistoricoEmpresa[] | null;
+    /** Llega después de pintar la página; `null` si no puede verlo. */
+    periodos?: Periodo[] | null;
     puedeEditar: boolean;
     puedeEliminar: boolean;
     puedeCambiarEmpresa: boolean;
@@ -150,19 +154,53 @@ defineOptions({
 
 const { getInitials } = useInitials();
 
-const seccion = ref<'resumen' | 'expediente' | 'custodia'>('resumen');
+// Se entra directo al expediente; lo demás está a un clic, en el mismo marco.
+const seccion = ref(props.expediente ? 'expediente' : 'datos');
+const pestanas = computed<Pestana[]>(() => [
+    ...(props.expediente
+        ? [{ id: 'expediente', nombre: 'Expediente', icono: FolderOpen }]
+        : []),
+    { id: 'datos', nombre: 'Datos', icono: UserRound },
+    {
+        id: 'activos',
+        nombre: 'Activos',
+        icono: Boxes,
+        cuenta: props.kpis.activos_asignados,
+    },
+    { id: 'historial', nombre: 'Historial', icono: History },
+]);
 
-// --- Editar (modal, no navega) ---
-const modalEditar = ref(false);
+const operaciones = computed(() => [
+    {
+        ruta: 'entregas',
+        nombre: 'Entregas',
+        total: props.kpis.entregas,
+        icono: PackageCheck,
+        color: COLOR.azul,
+        enlace: props.puedeVerEntregas,
+    },
+    {
+        ruta: 'devoluciones',
+        nombre: 'Devoluciones',
+        total: props.kpis.devoluciones,
+        icono: Undo2,
+        color: COLOR.verde,
+        enlace: props.puedeVerDevoluciones,
+    },
+]);
+
+// --- Editar (en la sección Datos, sin ventanas) ---
+const editando = ref(false);
 const claveFormularioEditar = ref(0);
 
 function abrirEditar(): void {
     claveFormularioEditar.value++;
-    modalEditar.value = true;
+    editando.value = true;
+    seccion.value = 'datos';
 }
 
 function alGuardarEditar(): void {
-    modalEditar.value = false;
+    editando.value = false;
 }
 
 // --- Eliminar / restaurar ---
@@ -210,70 +248,73 @@ const modalEmpresa = ref(false);
 <template>
     <Head :title="colaborador.nombre_completo" />
 
-    <div class="flex w-full flex-col gap-4 p-4">
-        <Button variant="ghost" size="sm" as-child class="w-fit">
-            <Link href="/colaboradores">
-                <ArrowLeft class="size-4" /> Volver a colaboradores
-            </Link>
-        </Button>
-
-        <div
-            class="flex flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-start sm:justify-between"
-        >
-            <div
-                class="flex flex-col items-center gap-3 text-center sm:flex-row sm:items-center sm:text-left"
+    <div class="flex w-full flex-col gap-3 p-4">
+        <header class="flex flex-wrap items-center gap-x-3 gap-y-3">
+            <Button
+                variant="ghost"
+                size="icon"
+                as-child
+                class="-ml-2 shrink-0 rounded-full"
             >
-                <div class="group relative shrink-0">
-                    <Avatar class="size-20 sm:size-16">
-                        <AvatarImage
-                            v-if="colaborador.foto_url"
-                            :src="colaborador.foto_url"
-                            :alt="colaborador.nombre_completo"
-                        />
-                        <AvatarFallback class="text-xl">
-                            {{ getInitials(colaborador.nombre_completo) }}
-                        </AvatarFallback>
-                    </Avatar>
-                    <button
-                        v-if="puedeEditar"
-                        type="button"
-                        class="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                        aria-label="Cambiar foto de perfil"
-                        @click="modalFoto = true"
-                    >
-                        <Camera class="size-5" />
-                    </button>
-                </div>
-                <div class="min-w-0">
-                    <h1 class="truncate text-xl font-semibold tracking-tight">
+                <Link
+                    href="/colaboradores"
+                    aria-label="Volver a colaboradores"
+                    title="Volver a colaboradores"
+                >
+                    <ArrowLeft class="size-5" />
+                </Link>
+            </Button>
+            <div class="group relative shrink-0">
+                <Avatar class="size-14">
+                    <AvatarImage
+                        v-if="colaborador.foto_url"
+                        :src="colaborador.foto_url"
+                        :alt="colaborador.nombre_completo"
+                    />
+                    <AvatarFallback class="text-lg">
+                        {{ getInitials(colaborador.nombre_completo) }}
+                    </AvatarFallback>
+                </Avatar>
+                <button
+                    v-if="puedeEditar"
+                    type="button"
+                    class="bg-background hover:bg-accent focus-visible:ring-ring absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full border shadow-sm transition-transform group-hover:scale-110 focus-visible:ring-2 focus-visible:outline-none"
+                    aria-label="Cambiar foto de perfil"
+                    title="Cambiar foto"
+                    @click="modalFoto = true"
+                >
+                    <Camera class="size-3.5" />
+                </button>
+            </div>
+            <div class="min-w-0 flex-1 basis-48">
+                <div class="flex items-center gap-1">
+                    <h1 class="truncate text-lg font-semibold tracking-tight">
                         {{ colaborador.nombre_completo }}
                     </h1>
-                    <p class="text-muted-foreground font-mono text-sm">
-                        {{ colaborador.numero_empleado }}
-                    </p>
-                    <div
-                        class="mt-1.5 flex flex-wrap items-center justify-center gap-2 sm:justify-start"
+                    <CambiarPersona :colaborador="colaborador" destino="perfil">
+                        <button
+                            type="button"
+                            class="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                            aria-label="Cambiar de persona"
+                            title="Ir a otra persona"
+                        >
+                            <ChevronsUpDown class="size-4" />
+                        </button>
+                    </CambiarPersona>
+                    <Badge v-if="!colaborador.activo" variant="secondary"
+                        >Eliminado</Badge
                     >
-                        <Badge
-                            v-if="colaborador.empresa_nombre"
-                            variant="outline"
-                            class="gap-1"
-                        >
-                            <Building2 class="size-3" />
-                            {{ colaborador.empresa_nombre }}
-                        </Badge>
-                        <Badge
-                            :variant="
-                                colaborador.activo ? 'success' : 'secondary'
-                            "
-                        >
-                            {{ colaborador.activo ? 'Activo' : 'Eliminado' }}
-                        </Badge>
-                    </div>
                 </div>
+                <p class="text-muted-foreground truncate text-sm">
+                    {{
+                        [colaborador.puesto, colaborador.empresa_nombre]
+                            .filter(Boolean)
+                            .join(' en ')
+                    }}
+                </p>
             </div>
 
-            <div class="flex flex-wrap justify-center gap-2 sm:justify-end">
+            <div class="flex flex-wrap gap-2">
                 <BotonEditar v-if="puedeEditar" @click="abrirEditar" />
                 <Button
                     v-if="puedeEditar"
@@ -289,8 +330,7 @@ const modalEmpresa = ref(false);
                     size="sm"
                     @click="modalEmpresa = true"
                 >
-                    <ArrowLeftRight class="size-3.5" /> Transferir a otra
-                    empresa
+                    <ArrowLeftRight class="size-3.5" /> Cambiar empresa
                 </Button>
                 <BotonEliminar
                     v-if="puedeEliminar && colaborador.activo"
@@ -305,200 +345,7 @@ const modalEmpresa = ref(false);
                     <Power class="size-3.5" /> Restaurar
                 </Button>
             </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <button
-                type="button"
-                :disabled="!expediente"
-                class="enabled:hover:bg-accent focus-visible:ring-ring rounded-xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none enabled:cursor-pointer disabled:cursor-default"
-                :aria-label="
-                    expediente ? 'Ver expediente del colaborador' : 'Documentos'
-                "
-                @click="expediente && (seccion = 'expediente')"
-            >
-                <p
-                    class="text-muted-foreground flex items-center gap-1 text-xs"
-                >
-                    <FileText class="size-3" /> Documentos
-                    <ChevronRight
-                        v-if="expediente"
-                        class="text-muted-foreground/70 ml-auto size-3.5"
-                    />
-                </p>
-                <p class="text-2xl font-semibold">{{ kpis.documentos }}</p>
-            </button>
-            <component
-                :is="puedeVerEntregas ? Link : 'div'"
-                :href="
-                    puedeVerEntregas
-                        ? `/entregas?colaborador_id=${colaborador.id}`
-                        : undefined
-                "
-                class="rounded-xl border p-3"
-                :class="
-                    puedeVerEntregas
-                        ? 'hover:bg-accent focus-visible:ring-ring block cursor-pointer transition-colors focus-visible:ring-2 focus-visible:outline-none'
-                        : ''
-                "
-                :aria-label="
-                    puedeVerEntregas
-                        ? 'Ver entregas de este colaborador'
-                        : undefined
-                "
-            >
-                <p
-                    class="text-muted-foreground flex items-center gap-1 text-xs"
-                >
-                    <Truck class="size-3" /> Entregas
-                    <ArrowUpRight
-                        v-if="puedeVerEntregas"
-                        class="text-muted-foreground/70 ml-auto size-3.5"
-                    />
-                </p>
-                <p class="text-2xl font-semibold">{{ kpis.entregas }}</p>
-            </component>
-            <component
-                :is="puedeVerDevoluciones ? Link : 'div'"
-                :href="
-                    puedeVerDevoluciones
-                        ? `/devoluciones?colaborador_id=${colaborador.id}`
-                        : undefined
-                "
-                class="rounded-xl border p-3"
-                :class="
-                    puedeVerDevoluciones
-                        ? 'hover:bg-accent focus-visible:ring-ring block cursor-pointer transition-colors focus-visible:ring-2 focus-visible:outline-none'
-                        : ''
-                "
-                :aria-label="
-                    puedeVerDevoluciones
-                        ? 'Ver devoluciones de este colaborador'
-                        : undefined
-                "
-            >
-                <p
-                    class="text-muted-foreground flex items-center gap-1 text-xs"
-                >
-                    <RefreshCcw class="size-3" /> Devoluciones
-                    <ArrowUpRight
-                        v-if="puedeVerDevoluciones"
-                        class="text-muted-foreground/70 ml-auto size-3.5"
-                    />
-                </p>
-                <p class="text-2xl font-semibold">{{ kpis.devoluciones }}</p>
-            </component>
-            <button
-                type="button"
-                class="hover:bg-accent focus-visible:ring-ring cursor-pointer rounded-xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                aria-label="Ver activos asignados / custodia actual"
-                @click="seccion = 'custodia'"
-            >
-                <p
-                    class="text-muted-foreground flex items-center gap-1 text-xs"
-                >
-                    <Package class="size-3" /> Activos asignados
-                    <ChevronRight
-                        class="text-muted-foreground/70 ml-auto size-3.5"
-                    />
-                </p>
-                <p class="text-2xl font-semibold">
-                    {{ kpis.activos_asignados }}
-                </p>
-            </button>
-        </div>
-
-        <div
-            v-if="
-                (historicoPorEmpresa && historicoPorEmpresa.length > 0) ||
-                puedeVerHistorico
-            "
-            class="rounded-xl border p-3 text-sm"
-        >
-            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <p
-                    class="text-muted-foreground flex items-center gap-1 text-xs"
-                >
-                    <Building2 class="size-3" /> Histórico por empresa de origen
-                </p>
-                <Link
-                    v-if="puedeVerHistorico"
-                    :href="`/colaboradores/${colaborador.id}/historico`"
-                    class="text-primary text-xs font-medium underline"
-                >
-                    Ver histórico laboral completo
-                </Link>
-            </div>
-            <ul
-                v-if="historicoPorEmpresa && historicoPorEmpresa.length > 0"
-                class="grid gap-1 sm:grid-cols-2 lg:grid-cols-3"
-            >
-                <li
-                    v-for="fila in historicoPorEmpresa"
-                    :key="fila.empresa_id"
-                    class="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5"
-                >
-                    <span class="font-medium">{{ fila.empresa }}</span>
-                    <span class="text-muted-foreground text-xs">
-                        {{ fila.entregas }} entregas ·
-                        {{ fila.devoluciones }} devoluciones
-                    </span>
-                </li>
-            </ul>
-        </div>
-
-        <div
-            class="flex flex-wrap gap-1.5"
-            role="group"
-            aria-label="Secciones del perfil"
-        >
-            <button
-                type="button"
-                :aria-pressed="seccion === 'resumen'"
-                :class="
-                    cn(
-                        'rounded-md border px-3 py-1.5 text-sm font-medium transition-colors',
-                        seccion === 'resumen'
-                            ? 'bg-primary text-primary-foreground border-primary'
-                            : 'hover:bg-accent text-muted-foreground hover:text-foreground',
-                    )
-                "
-                @click="seccion = 'resumen'"
-            >
-                Resumen
-            </button>
-            <button
-                v-if="expediente"
-                type="button"
-                :aria-pressed="seccion === 'expediente'"
-                :class="
-                    cn(
-                        'inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors',
-                        seccion === 'expediente'
-                            ? 'bg-primary text-primary-foreground border-primary'
-                            : 'hover:bg-accent text-muted-foreground hover:text-foreground',
-                    )
-                "
-                @click="seccion = 'expediente'"
-            >
-                <FolderOpen class="size-4" /> Expediente
-            </button>
-            <button
-                type="button"
-                :aria-pressed="seccion === 'custodia'"
-                :class="
-                    cn(
-                        'inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors',
-                        seccion === 'custodia'
-                            ? 'bg-primary text-primary-foreground border-primary'
-                            : 'hover:bg-accent text-muted-foreground hover:text-foreground',
-                    )
-                "
-                @click="seccion = 'custodia'"
-            >
-                <Boxes class="size-4" /> Custodia actual
-            </button>
-        </div>
+        </header>
 
         <p
             v-if="cambioServicioEnCurso"
@@ -513,130 +360,124 @@ const modalEmpresa = ref(false);
             >
         </p>
 
-        <CuentaAccesoPanel
-            v-if="seccion === 'resumen' && cuenta"
-            :colaborador-id="colaborador.id"
-            :usuario="cuenta.usuario"
-            :puede-administrar="cuenta.puede_administrar"
-        />
+        <ExpedienteExplorer
+            v-if="seccion === 'expediente' && expediente"
+            class="[--resta:17.5rem] xl:[--resta:14.75rem] min-[87.5rem]:[--resta:11.5rem]"
+            :colaborador="{
+                id: expediente.id,
+                nombre_completo: expediente.nombre_completo,
+                numero_empleado: expediente.numero_empleado,
+                foto_url: expediente.foto_url,
+            }"
+            :tipos="expediente.tipos"
+            :puede-configurar="expediente.puedeConfigurar"
+            :documentos="expediente.documentos"
+            :puede-administrar="expediente.puedeAdministrar"
+            :puede-descargar="expediente.puedeDescargar"
+            :puede-ver-eliminados="expediente.puedeVerEliminados"
+            :filtro-estado="expediente.filtroEstado"
+        >
+            <template #inicio>
+                <PestanasPerfil v-model="seccion" :pestanas="pestanas" />
+            </template>
+        </ExpedienteExplorer>
 
-        <section v-if="seccion === 'resumen'" class="rounded-xl border p-4">
-            <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold">
-                <ScrollText class="text-muted-foreground size-4" />
-                Información general
-            </h2>
-            <dl class="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
-                <div>
-                    <dt class="text-muted-foreground text-xs">Empresa</dt>
-                    <dd>{{ colaborador.empresa_nombre ?? '—' }}</dd>
-                </div>
-                <div>
-                    <dt class="text-muted-foreground text-xs">Sucursal</dt>
-                    <dd>{{ colaborador.sucursal?.nombre ?? '—' }}</dd>
-                </div>
-                <div>
-                    <dt class="text-muted-foreground text-xs">
-                        Área / Departamento
-                    </dt>
-                    <dd>
-                        {{
-                            colaborador.area_actual?.nombre ??
-                            colaborador.area ??
-                            '—'
-                        }}
-                    </dd>
-                </div>
-                <div>
-                    <dt class="text-muted-foreground text-xs">Puesto</dt>
-                    <dd>{{ colaborador.puesto ?? '—' }}</dd>
-                </div>
-                <div class="min-w-0">
-                    <dt class="text-muted-foreground text-xs">CURP</dt>
-                    <dd class="font-mono break-words">
-                        {{ colaborador.curp }}
-                    </dd>
-                </div>
-                <div>
-                    <dt
-                        class="text-muted-foreground flex items-center gap-1 text-xs"
-                    >
-                        <MapPin class="size-3" /> Servicio actual
-                    </dt>
-                    <dd>
-                        <template v-if="colaborador.servicio_actual">
-                            {{ colaborador.servicio_actual.contrato.nombre }} —
-                            {{ colaborador.servicio_actual.nombre }}
-                        </template>
-                        <span v-else class="text-muted-foreground"
-                            >Sin servicio asignado</span
-                        >
-                    </dd>
-                </div>
-                <div>
-                    <dt
-                        class="text-muted-foreground flex items-center gap-1 text-xs"
-                    >
-                        <Mail class="size-3" /> Correo
-                    </dt>
-                    <dd>{{ colaborador.correo ?? '—' }}</dd>
-                </div>
-                <div>
-                    <dt class="text-muted-foreground text-xs">Estado</dt>
-                    <dd>
-                        <Badge
-                            :variant="
-                                colaborador.activo ? 'success' : 'secondary'
-                            "
-                        >
-                            {{ colaborador.activo ? 'Activo' : 'Eliminado' }}
-                        </Badge>
-                    </dd>
-                </div>
-            </dl>
-        </section>
+        <template v-else>
+            <div class="flex">
+                <PestanasPerfil v-model="seccion" :pestanas="pestanas" />
+            </div>
 
-        <section v-else-if="seccion === 'expediente' && expediente">
-            <ExpedienteExplorer
-                :colaborador="{
-                    id: expediente.id,
-                    nombre_completo: expediente.nombre_completo,
-                    numero_empleado: expediente.numero_empleado,
-                    foto_url: expediente.foto_url,
-                }"
-                :categorias="expediente.categorias"
-                :documentos="expediente.documentos"
-                :puede-administrar="expediente.puedeAdministrar"
-                :puede-descargar="expediente.puedeDescargar"
-                :puede-ver-eliminados="expediente.puedeVerEliminados"
-                :filtro-estado="expediente.filtroEstado"
-            />
-        </section>
+            <div
+                v-if="seccion === 'datos'"
+                class="rounded-xl border p-4 sm:p-6"
+            >
+                <FormularioColaborador
+                    v-if="editando"
+                    :key="claveFormularioEditar"
+                    class="max-w-2xl"
+                    :colaborador="colaborador"
+                    @guardado="alGuardarEditar"
+                    @cancelar="editando = false"
+                />
+                <DatosColaborador v-else :colaborador="colaborador">
+                    <CuentaAccesoPanel
+                        v-if="cuenta"
+                        :colaborador-id="colaborador.id"
+                        :usuario="cuenta.usuario"
+                        :puede-administrar="cuenta.puede_administrar"
+                    />
+                </DatosColaborador>
+            </div>
 
-        <section v-else-if="seccion === 'custodia'">
             <CustodiaPanel
+                v-else-if="seccion === 'activos'"
                 :colaborador-id="colaborador.id"
                 :pendientes="custodia.pendientes"
                 :incidencias="custodia.incidencias"
                 :puede-reportar="puedeReportarIncidenciaCustodia"
+                :puede-ver-entregas="puedeVerEntregas"
             />
-        </section>
 
-        <Dialog v-model:open="modalEditar">
-            <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-                <DialogHeader>
-                    <DialogTitle>Editar colaborador</DialogTitle>
-                    <DialogDescription>
-                        Actualiza los datos del colaborador.
-                    </DialogDescription>
-                </DialogHeader>
-                <FormularioColaborador
-                    :key="claveFormularioEditar"
-                    :colaborador="colaborador"
-                    @guardado="alGuardarEditar"
-                    @cancelar="modalEditar = false"
-                />
-            </DialogContent>
-        </Dialog>
+            <div v-else class="rounded-xl border p-4 sm:p-6">
+                <div class="grid grid-cols-2 gap-3 sm:flex">
+                    <component
+                        :is="o.enlace ? Link : 'div'"
+                        v-for="o in operaciones"
+                        :key="o.ruta"
+                        :href="
+                            o.enlace
+                                ? `/${o.ruta}?colaborador_id=${colaborador.id}`
+                                : undefined
+                        "
+                        :class="[
+                            'group flex items-center gap-3.5 rounded-2xl border p-3 text-sm sm:min-w-44',
+                            o.enlace &&
+                                'hover:bg-accent focus-visible:ring-ring transition-colors focus-visible:ring-2 focus-visible:outline-none',
+                        ]"
+                    >
+                        <FichaIcono :icono="o.icono" :color="o.color" />
+                        <span class="flex-1">
+                            <span
+                                class="block text-lg leading-tight font-semibold tabular-nums"
+                                >{{ o.total }}</span
+                            >
+                            <span class="text-muted-foreground">{{
+                                o.nombre
+                            }}</span>
+                        </span>
+                        <ArrowUpRight
+                            v-if="o.enlace"
+                            class="text-muted-foreground size-4 self-start transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                        />
+                    </component>
+                </div>
+                <ul
+                    v-if="historicoPorEmpresa && historicoPorEmpresa.length > 1"
+                    class="text-muted-foreground mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm"
+                >
+                    <li v-for="h in historicoPorEmpresa" :key="h.empresa_id">
+                        <span class="text-foreground font-medium">{{
+                            h.empresa
+                        }}</span
+                        >: {{ h.entregas }} entregas,
+                        {{ h.devoluciones }} devoluciones
+                    </li>
+                </ul>
+                <div v-if="puedeVerHistorico" class="mt-8">
+                    <LineaLaboral v-if="periodos" :periodos="periodos" />
+                    <div
+                        v-else
+                        class="animate-pulse space-y-3"
+                        role="status"
+                        aria-label="Cargando historial"
+                    >
+                        <div class="bg-muted h-4 w-48 rounded" />
+                        <div class="bg-muted h-4 w-72 rounded" />
+                        <div class="bg-muted h-4 w-60 rounded" />
+                    </div>
+                </div>
+            </div>
+        </template>
 
         <Dialog v-model:open="modalEstado">
             <DialogContent>

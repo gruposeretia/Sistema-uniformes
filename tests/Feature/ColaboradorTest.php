@@ -484,7 +484,7 @@ it('incluye el expediente en el perfil cuando el usuario tiene permiso de verlo'
         ->assertInertia(fn ($page) => $page
             ->where('puedeVerExpediente', true)
             ->where('expediente.id', $colaborador->id)
-            ->has('expediente.categorias')
+            ->has('expediente.tipos', 15)
             ->has('kpis.documentos'),
         );
 });

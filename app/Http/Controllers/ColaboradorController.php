@@ -395,11 +395,10 @@ class ColaboradorController extends Controller
     }
 
     /**
-     * Perfil del colaborador: información general, KPIs rápidos y (si el
-     * usuario tiene permiso) el expediente digital embebido como pestaña —
-     * misma página, sin navegar a otro módulo.
+     * Perfil del colaborador en una sola página: abre en el expediente digital
+     * (si el usuario puede verlo), con datos, activos e historial al lado.
      */
-    public function show(Request $request, Colaborador $colaborador, ServicioExpediente $servicioExpediente, ServicioCustodiaColaborador $servicioCustodia): Response
+    public function show(Request $request, Colaborador $colaborador, ServicioExpediente $servicioExpediente, ServicioCustodiaColaborador $servicioCustodia, ServicioHistoricoColaborador $servicioHistorico): Response
     {
         $this->authorize('view', $colaborador);
 
@@ -473,6 +472,10 @@ class ColaboradorController extends Controller
             'puedeEliminar' => $usuario->can('desactivar', $colaborador),
             'puedeCambiarEmpresa' => $usuario->can('cambiarEmpresa', $colaborador),
             'puedeVerHistorico' => $usuario->can('verHistorico', $colaborador),
+            // Se carga después de pintar la página: el perfil abre en el expediente.
+            'periodos' => $usuario->can('verHistorico', $colaborador)
+                ? Inertia::defer(fn (): array => $servicioHistorico->construir($colaborador))
+                : null,
             'puedeVerExpediente' => $puedeVerExpediente,
             // Las cards de KPI de "Entregas"/"Devoluciones" sólo se ofrecen
             // como acceso directo cuando el usuario de verdad puede abrir

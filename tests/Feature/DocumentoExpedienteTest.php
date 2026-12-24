@@ -6,6 +6,8 @@ use App\Enums\CategoriaDocumentoExpediente;
 use App\Enums\RolSistema;
 use App\Models\Colaborador;
 use App\Models\DocumentoExpediente;
+use App\Models\TipoDocumentoExpediente;
+use App\Servicios\ServicioIdentidadColaborador;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -27,7 +29,7 @@ it('sube el primer documento del expediente y crea la versión 1', function () {
 
     $this->actingAs($this->admin)
         ->post("/colaboradores/{$colaborador->id}/expediente", [
-            'categoria' => CategoriaDocumentoExpediente::Identificacion->value,
+            'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Identificacion),
             'nombre' => 'INE',
             'descripcion' => 'Identificación oficial',
             'archivo' => UploadedFile::fake()->create('ine.pdf', 200, 'application/pdf'),
@@ -53,7 +55,7 @@ it('"Subido por" refleja a quien subió la VERSIÓN ACTUAL, no a quien creó el 
     $usuarioB->update(['name' => 'Carlos Directivo']);
 
     $this->actingAs($usuarioA)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Identificacion->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Identificacion),
         'nombre' => 'INE',
         'archivo' => UploadedFile::fake()->create('ine-v1.pdf', 100, 'application/pdf'),
     ]);
@@ -76,7 +78,7 @@ it('sube una nueva versión, incrementa el número y conserva la anterior', func
     $colaborador = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Fiscal->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Fiscal),
         'nombre' => 'Constancia fiscal',
         'archivo' => UploadedFile::fake()->create('csf.pdf', 100, 'application/pdf'),
     ]);
@@ -105,7 +107,7 @@ it('rechaza tipos de archivo no permitidos y archivos demasiado pesados', functi
 
     $this->actingAs($this->admin)
         ->post("/colaboradores/{$colaborador->id}/expediente", [
-            'categoria' => CategoriaDocumentoExpediente::Otros->value,
+            'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
             'nombre' => 'Archivo raro',
             'archivo' => UploadedFile::fake()->create('virus.exe', 10, 'application/x-msdownload'),
         ])
@@ -113,7 +115,7 @@ it('rechaza tipos de archivo no permitidos y archivos demasiado pesados', functi
 
     $this->actingAs($this->admin)
         ->post("/colaboradores/{$colaborador->id}/expediente", [
-            'categoria' => CategoriaDocumentoExpediente::Otros->value,
+            'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
             'nombre' => 'Archivo pesado',
             'archivo' => UploadedFile::fake()->create('grande.pdf', 11000, 'application/pdf'),
         ])
@@ -122,23 +124,23 @@ it('rechaza tipos de archivo no permitidos y archivos demasiado pesados', functi
     expect(DocumentoExpediente::query()->count())->toBe(0);
 });
 
-it('rechaza una categoría que no existe en el catálogo', function () {
+it('rechaza un documento que no está en la lista', function () {
     $colaborador = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)
         ->post("/colaboradores/{$colaborador->id}/expediente", [
-            'categoria' => 'no-existe',
+            'tipo_documento_id' => 999999,
             'nombre' => 'Documento',
             'archivo' => UploadedFile::fake()->create('doc.pdf', 50, 'application/pdf'),
         ])
-        ->assertSessionHasErrors('categoria');
+        ->assertSessionHasErrors('tipo_documento_id');
 });
 
 it('lista el historial completo de versiones', function () {
     $colaborador = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Contratos->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Contratos),
         'nombre' => 'Contrato',
         'archivo' => UploadedFile::fake()->create('contrato.pdf', 100, 'application/pdf'),
     ]);
@@ -165,7 +167,7 @@ it('cambia el estado activo del documento (eliminar/restaurar) y lo audita', fun
     $colaborador = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Documento a eliminar',
         'archivo' => UploadedFile::fake()->create('doc.pdf', 50, 'application/pdf'),
     ]);
@@ -200,7 +202,7 @@ it('impide descargar el expediente sin el permiso de descarga', function () {
     $colaborador = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Confidencial',
         'archivo' => UploadedFile::fake()->create('doc.pdf', 50, 'application/pdf'),
     ]);
@@ -221,7 +223,7 @@ it('impide ver el expediente de un colaborador de otra empresa (IDOR)', function
     $colaboradorA = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaboradorA->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Documento A',
         'archivo' => UploadedFile::fake()->create('doc.pdf', 50, 'application/pdf'),
     ]);
@@ -243,7 +245,7 @@ it('devuelve 404 si el documento no pertenece al colaborador de la URL', functio
     $colaboradorB = Colaborador::factory()->for($this->datos['empresaB'])->for($this->datos['sucursalB'])->create();
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaboradorA->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Documento A',
         'archivo' => UploadedFile::fake()->create('doc.pdf', 50, 'application/pdf'),
     ]);
@@ -268,7 +270,7 @@ it('borra el archivo huérfano si falla la base de datos al subir el primer docu
 
     expect(fn () => $accion->ejecutar(
         $colaboradorFalso,
-        CategoriaDocumentoExpediente::Otros,
+        TipoDocumentoExpediente::ine(),
         'Documento fantasma',
         null,
         UploadedFile::fake()->create('doc.pdf', 50, 'application/pdf'),
@@ -282,7 +284,7 @@ it('borra el archivo huérfano si falla la base de datos al subir una nueva vers
     $colaborador = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Documento',
         'archivo' => UploadedFile::fake()->create('doc.pdf', 50, 'application/pdf'),
     ]);
@@ -319,12 +321,12 @@ it('el payload del expediente NO incluye documentos eliminados para un usuario s
     $colaborador = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Documento visible',
         'archivo' => UploadedFile::fake()->create('a.pdf', 50, 'application/pdf'),
     ]);
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Documento eliminado',
         'archivo' => UploadedFile::fake()->create('b.pdf', 50, 'application/pdf'),
     ]);
@@ -348,7 +350,7 @@ it('el payload del expediente SÍ puede incluir documentos eliminados para un us
     $colaborador = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Documento eliminado',
         'archivo' => UploadedFile::fake()->create('b.pdf', 50, 'application/pdf'),
     ]);
@@ -368,7 +370,7 @@ it('un usuario normal recibe 404 al intentar previsualizar o descargar un docume
     $colaborador = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Notas',
         'archivo' => UploadedFile::fake()->create('notas.txt', 5, 'text/plain'),
     ]);
@@ -391,7 +393,7 @@ it('un administrador SÍ puede previsualizar y descargar un documento eliminado'
     $colaborador = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Notas',
         'archivo' => UploadedFile::fake()->create('notas.txt', 5, 'text/plain'),
     ]);
@@ -411,7 +413,7 @@ it('descargarVersion respeta la misma regla de visibilidad para documentos elimi
     $colaborador = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Con versiones',
         'archivo' => UploadedFile::fake()->create('a.pdf', 50, 'application/pdf'),
     ]);
@@ -435,7 +437,7 @@ it('al restaurar un documento vuelve a aparecer en el payload normal (activos)',
     $colaborador = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Documento restaurable',
         'archivo' => UploadedFile::fake()->create('c.pdf', 50, 'application/pdf'),
     ]);
@@ -469,7 +471,7 @@ it('permite previsualizar texto plano inline pero sigue rechazando Excel', funct
     $colaborador = $this->datos['colaboradorA'];
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Notas',
         'archivo' => UploadedFile::fake()->create('notas.txt', 5, 'text/plain'),
     ]);
@@ -480,7 +482,7 @@ it('permite previsualizar texto plano inline pero sigue rechazando Excel', funct
         ->assertOk();
 
     $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Otros->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Otros),
         'nombre' => 'Hoja de cálculo',
         'archivo' => UploadedFile::fake()->create('datos.xlsx', 20, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
     ]);
@@ -489,4 +491,141 @@ it('permite previsualizar texto plano inline pero sigue rechazando Excel', funct
     $this->actingAs($this->admin)
         ->get("/colaboradores/{$colaborador->id}/expediente/{$documentoExcel->id}/ver")
         ->assertStatus(415);
+});
+
+/*
+|--------------------------------------------------------------------------
+| Visor: ver cualquier versión inline y miniaturas
+|--------------------------------------------------------------------------
+*/
+
+it('el historial entrega el id con el que se ve y se descarga una versión anterior', function () {
+    $colaborador = $this->datos['colaboradorA'];
+    // Otro documento antes, para que id y número de versión no coincidan.
+    app(SubirDocumentoExpediente::class)->ejecutar($colaborador, TipoDocumentoExpediente::ine(), 'Previo', null, UploadedFile::fake()->create('previo.txt', 1, 'text/plain'), $this->admin);
+    $documento = app(SubirDocumentoExpediente::class)->ejecutar($colaborador, TipoDocumentoExpediente::ine(), 'Notas', null, UploadedFile::fake()->createWithContent('uno.txt', 'primera'), $this->admin);
+    app(SubirVersionDocumentoExpediente::class)->ejecutar($documento, UploadedFile::fake()->createWithContent('dos.txt', 'segunda'), null, $this->admin);
+
+    $base = "/colaboradores/{$colaborador->id}/expediente/{$documento->id}/versiones";
+    $primera = $this->actingAs($this->admin)->getJson($base)->assertOk()->json('versiones.1');
+
+    expect($primera['version'])->toBe(1)->and($primera['id'])->not->toBe(1);
+
+    $this->get("{$base}/{$primera['id']}/ver")->assertOk()->assertStreamedContent('primera');
+    $this->get("{$base}/{$primera['id']}/descargar")->assertOk()->assertStreamedContent('primera');
+});
+
+it('revalida cada apertura: 304 si no cambió, 403 si ya no hay permiso', function () {
+    $colaborador = $this->datos['colaboradorA'];
+    $documento = app(SubirDocumentoExpediente::class)->ejecutar($colaborador, TipoDocumentoExpediente::ine(), 'Notas', null, UploadedFile::fake()->createWithContent('uno.txt', 'x'), $this->admin);
+    $url = "/colaboradores/{$colaborador->id}/expediente/{$documento->id}/versiones/{$documento->versionActual->id}/ver";
+
+    $respuesta = $this->actingAs($this->admin)->get($url)->assertOk();
+    $etag = $respuesta->headers->get('ETag');
+
+    expect($respuesta->headers->get('Cache-Control'))->toContain('no-cache')->toContain('private');
+
+    $this->get($url, ['If-None-Match' => $etag])->assertStatus(304);
+
+    $this->actingAs(usuarioCon(RolSistema::Encargado->value, [$this->datos['empresaA']]))
+        ->get($url, ['If-None-Match' => $etag])
+        ->assertForbidden();
+});
+
+it('entrega la miniatura reducida de una imagen y 404 si el archivo no es imagen', function () {
+    $colaborador = $this->datos['colaboradorA'];
+    $subir = fn (string $nombre, UploadedFile $archivo) => app(SubirDocumentoExpediente::class)
+        ->ejecutar($colaborador, TipoDocumentoExpediente::ine(), $nombre, null, $archivo, $this->admin);
+    $url = fn (DocumentoExpediente $d): string => "/colaboradores/{$colaborador->id}/expediente/{$d->id}/versiones/{$d->versionActual->id}/miniatura";
+
+    $foto = $subir('INE', UploadedFile::fake()->image('ine.png', 1200, 600));
+    $respuesta = $this->actingAs($this->admin)->get($url($foto))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+
+    expect(array_slice((array) getimagesizefromstring($respuesta->streamedContent()), 0, 2))->toBe([240, 120]);
+
+    $texto = $subir('Notas', UploadedFile::fake()->create('notas.txt', 1, 'text/plain'));
+    $this->get($url($texto))->assertNotFound();
+});
+
+/*
+|--------------------------------------------------------------------------
+| Lista de documentación (los 15 de cajón + "Otro")
+|--------------------------------------------------------------------------
+*/
+
+it('todo expediente pide de cajón los 15 documentos, en orden', function () {
+    $this->actingAs($this->admin)
+        ->get("/colaboradores/{$this->datos['colaboradorA']->id}/expediente")
+        ->assertInertia(fn ($page) => $page
+            ->has('tipos', 15)
+            ->where('tipos.0.nombre', 'Solicitud elaborada')
+            ->where('tipos.6.cantidad', 2)
+            ->where('tipos.9.nombre', 'INE (IFE)')
+            ->where('tipos.14.nombre', 'Tipo sanguíneo de laboratorio')
+            ->where('tipos.14.base', true)
+        );
+});
+
+it('"Otro" agrega un documento a la lista, sin duplicar nombres', function () {
+    $this->actingAs($this->admin)->post('/expediente-tipos', ['nombre' => 'Licencia de manejo'])->assertSessionHasNoErrors();
+    $this->actingAs($this->admin)->post('/expediente-tipos', ['nombre' => ' LICENCIA de manejo '])->assertSessionHasErrors('nombre');
+    $this->actingAs($this->admin)->post('/expediente-tipos', ['nombre' => 'curp'])->assertSessionHasErrors('nombre');
+
+    $this->actingAs($this->admin)
+        ->get("/colaboradores/{$this->datos['colaboradorA']->id}/expediente")
+        ->assertInertia(fn ($page) => $page->has('tipos', 16)->where('tipos.15.nombre', 'Licencia de manejo')->where('tipos.15.base', false));
+});
+
+it('quitar un documento agregado conserva lo ya subido y volver a agregarlo lo recupera', function () {
+    $colaborador = $this->datos['colaboradorA'];
+    $this->actingAs($this->admin)->post('/expediente-tipos', ['nombre' => 'Licencia de manejo']);
+    $tipo = TipoDocumentoExpediente::query()->where('nombre', 'Licencia de manejo')->firstOrFail();
+    $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
+        'tipo_documento_id' => $tipo->id, 'nombre' => 'Licencia', 'archivo' => UploadedFile::fake()->image('lic.jpg'),
+    ])->assertSessionHasNoErrors();
+
+    $this->actingAs($this->admin)->delete("/expediente-tipos/{$tipo->id}")->assertRedirect();
+
+    $this->actingAs($this->admin)->get("/colaboradores/{$colaborador->id}/expediente")
+        ->assertInertia(fn ($page) => $page->has('tipos', 16)->has('documentos', 1)->where('tipos.15.activo', false));
+    $otraPersona = Colaborador::factory()->create(['empresa_id' => $colaborador->empresa_id, 'sucursal_id' => $colaborador->sucursal_id]);
+    $this->actingAs($this->admin)->get("/colaboradores/{$otraPersona->id}/expediente")
+        ->assertInertia(fn ($page) => $page->has('tipos', 15));
+
+    $this->actingAs($this->admin)->post('/expediente-tipos', ['nombre' => 'Licencia de manejo'])->assertSessionHasNoErrors();
+    expect($tipo->fresh()->activo)->toBeTrue()
+        ->and(TipoDocumentoExpediente::query()->count())->toBe(16);
+});
+
+it('los documentos de cajón no se renombran ni se quitan', function () {
+    $ine = TipoDocumentoExpediente::ine();
+
+    $this->actingAs($this->admin)->put("/expediente-tipos/{$ine->id}", ['nombre' => 'Otro'])->assertForbidden();
+    $this->actingAs($this->admin)->delete("/expediente-tipos/{$ine->id}")->assertForbidden();
+
+    expect($ine->fresh())->nombre->toBe('INE (IFE)')->activo->toBeTrue();
+});
+
+it('un supervisor agrega documentos a la lista pero no quita los de otros; un encargado ninguna', function () {
+    $supervisor = usuarioCon(RolSistema::Supervisor->value, [$this->datos['empresaA']]);
+    $encargado = usuarioCon(RolSistema::Encargado->value, [$this->datos['empresaA']]);
+
+    $this->actingAs($encargado)->post('/expediente-tipos', ['nombre' => 'Licencia'])->assertForbidden();
+    $this->actingAs($supervisor)->post('/expediente-tipos', ['nombre' => 'Licencia'])->assertSessionHasNoErrors();
+
+    $tipo = TipoDocumentoExpediente::query()->where('nombre', 'Licencia')->firstOrFail();
+    $this->actingAs($supervisor)->delete("/expediente-tipos/{$tipo->id}")->assertForbidden();
+    $this->actingAs($supervisor)->put("/expediente-tipos/{$tipo->id}", ['nombre' => 'Otra'])->assertForbidden();
+});
+
+it('sólo el INE sirve como identidad: subir después el CURP no lo sustituye', function () {
+    $colaborador = $this->datos['colaboradorA'];
+    $ine = subirIdentificacion($this, $this->admin, $colaborador->id);
+    $curp = TipoDocumentoExpediente::query()->where('clave', 'curp')->firstOrFail();
+
+    $this->actingAs($this->admin)->post("/colaboradores/{$colaborador->id}/expediente", [
+        'tipo_documento_id' => $curp->id, 'nombre' => 'CURP', 'archivo' => UploadedFile::fake()->image('curp.jpg'),
+    ])->assertSessionHasNoErrors();
+
+    expect(app(ServicioIdentidadColaborador::class)->documentoActivo($colaborador)?->id)->toBe($ine->id);
 });

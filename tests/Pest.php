@@ -10,6 +10,7 @@ use App\Models\Empresa;
 use App\Models\Sucursal;
 use App\Models\Talla;
 use App\Models\TipoActivo;
+use App\Models\TipoDocumentoExpediente;
 use App\Models\User;
 use Database\Seeders\RolesPermisosSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -382,6 +383,16 @@ function analizarImportacionColaboradores(TestCase $test, User $usuario, Empresa
 }
 
 /**
+ * Id de un documento de la lista del expediente con esa visibilidad; si ninguno
+ * de cajón la tiene, agrega uno propio.
+ */
+function tipoDocumentoDe(CategoriaDocumentoExpediente $categoria): int
+{
+    return TipoDocumentoExpediente::query()->firstWhere('categoria', $categoria)->id
+        ?? TipoDocumentoExpediente::query()->create(['nombre' => 'Documento '.$categoria->value, 'categoria' => $categoria])->id;
+}
+
+/**
  * Sube un documento de identidad (categoría `Identificacion`) al expediente
  * del colaborador, como administrador. Devuelve el `DocumentoExpediente`.
  * Compartido entre las pruebas de identidad de Entregas y Devoluciones
@@ -395,7 +406,7 @@ function subirIdentificacion(TestCase $test, User $admin, int $colaboradorId, st
         : UploadedFile::fake()->image($archivo);
 
     $test->actingAs($admin)->post("/colaboradores/{$colaboradorId}/expediente", [
-        'categoria' => CategoriaDocumentoExpediente::Identificacion->value,
+        'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Identificacion),
         'nombre' => 'INE',
         'archivo' => $upload,
     ])->assertRedirect();

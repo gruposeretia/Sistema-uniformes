@@ -2,22 +2,21 @@
 
 namespace App\Http\Requests\Colaboradores;
 
-use App\Enums\CategoriaDocumentoExpediente;
 use App\Models\Colaborador;
 use App\Models\DocumentoExpediente;
+use App\Models\TipoDocumentoExpediente;
 use App\Models\VersionDocumentoExpediente;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * Edición de metadatos de un documento del expediente (nombre, descripción,
- * categoría). No toca el archivo ni el historial de versiones.
+ * Edición de metadatos de un documento del expediente (nombre, descripción y
+ * qué documento es). No toca el archivo ni el historial de versiones.
  *
- * La CATEGORÍA es una frontera histórica de visibilidad (personal vs.
- * empresarial): una vez que el slot tiene al menos una versión registrada, su
- * categoría queda INMUTABLE — cambiarla reescribiría retroactivamente qué
- * empresas ven qué versiones. `nombre` y `descripcion` siguen editables.
+ * Con versiones registradas sólo se puede reclasificar entre tipos con la MISMA
+ * visibilidad (personal ↔ personal, empresarial ↔ empresarial): cruzar esa
+ * frontera reescribiría retroactivamente qué empresas ven qué versiones.
  */
 class ActualizarDocumentoExpedienteRequest extends FormRequest
 {
@@ -35,7 +34,12 @@ class ActualizarDocumentoExpedienteRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'categoria' => ['required', Rule::enum(CategoriaDocumentoExpediente::class)],
+            // Un documento anterior a la lista puede seguir sin clasificar.
+            'tipo_documento_id' => [
+                Rule::requiredIf(fn (): bool => $this->documento()?->tipo_documento_id !== null),
+                'nullable', 'integer',
+                Rule::exists('tipos_documento_expediente', 'id'),
+            ],
             'nombre' => ['required', 'string', 'max:150'],
             'descripcion' => ['nullable', 'string', 'max:500'],
         ];
@@ -44,28 +48,42 @@ class ActualizarDocumentoExpedienteRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            $documento = $this->route('documento');
+            $documento = $this->documento();
+            $tipo = $this->tipo();
 
-            if (! $documento instanceof DocumentoExpediente || $validator->errors()->has('categoria')) {
+            if ($documento === null || $tipo === null || $tipo->id === $documento->tipo_documento_id) {
                 return;
             }
 
-            $cambiaCategoria = $this->input('categoria') !== $documento->categoria->value;
+            if (! $tipo->activo) {
+                $validator->errors()->add('tipo_documento_id', 'Ese documento ya no está en la lista.');
 
-            if (! $cambiaCategoria) {
                 return;
             }
 
-            $tieneVersiones = VersionDocumentoExpediente::query()
-                ->where('documento_expediente_id', $documento->getKey())
-                ->exists();
+            $cruzaFrontera = $tipo->categoria->viajaConLaPersona() !== $documento->categoria->viajaConLaPersona();
 
-            if ($tieneVersiones) {
+            if ($cruzaFrontera && VersionDocumentoExpediente::query()->where('documento_expediente_id', $documento->getKey())->exists()) {
                 $validator->errors()->add(
-                    'categoria',
-                    'La categoría de un documento con versiones registradas no puede modificarse.',
+                    'tipo_documento_id',
+                    'Este archivo no puede pasar a ese documento porque cambiaría quién lo ve. Súbelo de nuevo en su lugar.',
                 );
             }
         });
+    }
+
+    /**
+     * Tipo elegido, o `null` si sigue sin clasificar.
+     */
+    public function tipo(): ?TipoDocumentoExpediente
+    {
+        return TipoDocumentoExpediente::query()->find($this->integer('tipo_documento_id'));
+    }
+
+    private function documento(): ?DocumentoExpediente
+    {
+        $documento = $this->route('documento');
+
+        return $documento instanceof DocumentoExpediente ? $documento : null;
     }
 }

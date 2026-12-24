@@ -7,6 +7,7 @@ use App\Enums\CategoriaDocumentoExpediente;
 use App\Excepciones\ExcepcionDeNegocioSimple;
 use App\Models\Colaborador;
 use App\Models\DocumentoExpediente;
+use App\Models\TipoDocumentoExpediente;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
@@ -115,7 +116,7 @@ class ServicioIdentidadColaborador
 
         $this->subirDocumento->ejecutar(
             $colaborador,
-            CategoriaDocumentoExpediente::Identificacion,
+            TipoDocumentoExpediente::ine(),
             'Identificación oficial',
             'Capturada durante '.$contexto,
             $archivo,

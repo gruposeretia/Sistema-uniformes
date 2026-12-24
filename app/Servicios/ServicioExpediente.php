@@ -5,11 +5,15 @@ namespace App\Servicios;
 use App\Enums\CategoriaDocumentoExpediente;
 use App\Models\Colaborador;
 use App\Models\DocumentoExpediente;
+use App\Models\TipoDocumentoExpediente;
 use App\Models\User;
 use App\Models\VersionDocumentoExpediente;
 use App\Soporte\AccesoEmpresa;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * Arma el payload del expediente digital de un colaborador (carpetas +
@@ -20,7 +24,7 @@ use Illuminate\Support\Facades\DB;
  * AISLAMIENTO MULTIEMPRESA (traslado de colaborador entre empresas):
  *
  * - Categorías PERSONALES (`CategoriaDocumentoExpediente::viajaConLaPersona()`
- *   → Identificación / Fiscal / Seguridad social): viajan con la persona; las
+ *   → Identificación / Personal / Fiscal / Seguridad social): viajan con la persona; las
  *   ve el CUSTODIO ACTUAL (acceso a la empresa actual del colaborador) o el
  *   alcance global. Un usuario con acceso sólo por empresa de ORIGEN NO es
  *   custodio y NO las ve.
@@ -62,6 +66,12 @@ class ServicioExpediente
      * @var list<string>
      */
     private const FILTROS_CON_ELIMINADOS = ['eliminados', 'todos'];
+
+    /** Lado mayor (px) de la miniatura de la lista. */
+    private const MINIATURA_LADO = 240;
+
+    /** GD descomprime ~5 bytes por píxel: por encima de esto no se intenta. */
+    private const MINIATURA_MAX_PIXELES = 16_000_000;
 
     /**
      * ¿El usuario puede ver ESTA versión concreta?
@@ -229,9 +239,9 @@ class ServicioExpediente
             ->values();
 
         return [
-            'categorias' => collect(CategoriaDocumentoExpediente::cases())
-                ->map(fn (CategoriaDocumentoExpediente $c): array => ['valor' => $c->value, 'etiqueta' => $c->etiqueta()])
-                ->all(),
+            'tipos' => $this->tiposPayload($colaborador, $usuario, $documentos),
+            // Renombrar o quitar documentos de la lista afecta a todas las empresas.
+            'puedeConfigurar' => $usuario->can('colaboradores.expediente-administrar') && $usuario->tieneAlcanceGlobal(),
             'documentos' => $documentos->map(fn (DocumentoExpediente $d): array => $this->documentoPayload($d, $usuario))->all(),
             // Escritura: sólo empresa ACTUAL. Descarga: incluye acceso histórico
             // (coincide con lo que permiten las rutas).
@@ -240,6 +250,40 @@ class ServicioExpediente
             'puedeVerEliminados' => $puedeVerEliminados,
             'filtroEstado' => $filtroAplicado,
         ];
+    }
+
+    /**
+     * Documentación que se pide. Un tipo retirado sigue apareciendo mientras
+     * esta persona tenga documentos de él. Quien sólo tiene acceso HISTÓRICO
+     * recibe únicamente los tipos de lo que ve: decirle que "falta" algo que
+     * no puede ver sería falso.
+     *
+     * @param  Collection<int, DocumentoExpediente>  $documentos
+     * @return array<int, array<string, mixed>>
+     */
+    private function tiposPayload(Colaborador $colaborador, User $usuario, Collection $documentos): array
+    {
+        $usados = $documentos->pluck('tipo_documento_id')->filter()->unique()->values();
+        $esCustodio = $usuario->tieneAlcanceGlobal() || $usuario->puedeAccederEmpresa($colaborador->empresa_id);
+
+        return TipoDocumentoExpediente::query()
+            ->where(fn ($q) => $q
+                ->whereIn('id', $usados)
+                ->when($esCustodio, fn ($s) => $s->orWhere('activo', true)))
+            ->orderBy('orden')
+            ->get()
+            ->map(fn (TipoDocumentoExpediente $t): array => [
+                'id' => $t->id,
+                'clave' => $t->clave,
+                'nombre' => $t->nombre,
+                'ayuda' => $t->ayuda,
+                'cantidad' => $t->activo ? $t->cantidad_requerida : 0,
+                'base' => $t->base,
+                'activo' => $t->activo,
+                'personal' => $t->categoria->viajaConLaPersona(),
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -253,16 +297,15 @@ class ServicioExpediente
         return [
             'id' => $documento->id,
             'categoria' => $documento->categoria->value,
+            'tipo_id' => $documento->tipo_documento_id,
+            'personal' => $documento->categoria->viajaConLaPersona(),
             'nombre' => $documento->nombre,
             'descripcion' => $documento->descripcion,
             'activo' => $documento->activo,
-            // La categoría queda FIJA en cuanto el slot tiene su primera versión
-            // (frontera histórica de visibilidad): el frontend la muestra en
-            // sólo lectura y el backend rechaza el cambio.
-            'categoria_bloqueada' => $documento->versiones->isNotEmpty(),
             'creado_por' => $documento->creadoPor?->name,
             'total_versiones' => $visibles->count(),
             'version_actual' => $actual === null ? null : [
+                'id' => $actual->id,
                 'version' => $actual->version,
                 'nombre_archivo_original' => $actual->nombre_archivo_original,
                 'mime' => $actual->mime,
@@ -273,6 +316,89 @@ class ServicioExpediente
                 'puede_previsualizar' => self::esPrevisualizable($actual->mime),
             ],
         ];
+    }
+
+    /**
+     * Ruta (disco privado) de la miniatura JPEG de una versión de imagen. Se
+     * genera la primera vez y se reutiliza: una versión nunca cambia de
+     * archivo. `null` si no es imagen, es demasiado grande para procesarla en
+     * memoria o está dañada — nunca lanza, la miniatura es accesoria.
+     */
+    public function rutaMiniatura(VersionDocumentoExpediente $version): ?string
+    {
+        if (! str_starts_with($version->mime, 'image/')) {
+            return null;
+        }
+
+        $disco = Storage::disk('local');
+        $destino = "expedientes-miniaturas/{$version->getKey()}.jpg";
+
+        if ($disco->exists($destino)) {
+            return $destino;
+        }
+
+        try {
+            $binario = (string) $disco->get($version->ruta);
+            $medidas = @getimagesizefromstring($binario);
+
+            if ($medidas === false || $medidas[0] * $medidas[1] > self::MINIATURA_MAX_PIXELES) {
+                return null;
+            }
+
+            $imagen = @imagecreatefromstring($binario);
+
+            if ($imagen === false) {
+                return null;
+            }
+
+            $escala = min(1, self::MINIATURA_LADO / max($medidas[0], $medidas[1]));
+            $ancho = max(1, (int) round($medidas[0] * $escala));
+            $alto = max(1, (int) round($medidas[1] * $escala));
+
+            // Fondo blanco: un PNG/WEBP transparente saldría negro en JPEG.
+            $lienzo = imagecreatetruecolor($ancho, $alto);
+            imagefill($lienzo, 0, 0, (int) imagecolorallocate($lienzo, 255, 255, 255));
+            imagecopyresampled($lienzo, $imagen, 0, 0, 0, 0, $ancho, $alto, $medidas[0], $medidas[1]);
+
+            $giro = $version->mime === 'image/jpeg' ? $this->giroExif($disco->path($version->ruta)) : 0;
+
+            if ($giro !== 0) {
+                $lienzo = imagerotate($lienzo, $giro, 0) ?: $lienzo;
+            }
+
+            ob_start();
+            imagejpeg($lienzo, null, 78);
+            $disco->put($destino, (string) ob_get_clean());
+
+            return $destino;
+        } catch (Throwable $e) {
+            Log::warning('No se pudo generar la miniatura del expediente', [
+                'version_id' => $version->getKey(),
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * Giro (grados, sentido antihorario de GD) que endereza una foto de
+     * celular según su orientación EXIF.
+     */
+    private function giroExif(string $rutaAbsoluta): int
+    {
+        if (! function_exists('exif_read_data')) {
+            return 0;
+        }
+
+        $exif = @exif_read_data($rutaAbsoluta);
+
+        return match (is_array($exif) ? ($exif['Orientation'] ?? 1) : 1) {
+            3 => 180,
+            6 => -90,
+            8 => 90,
+            default => 0,
+        };
     }
 
     /**

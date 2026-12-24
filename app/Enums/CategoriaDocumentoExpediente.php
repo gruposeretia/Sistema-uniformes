@@ -3,12 +3,15 @@
 namespace App\Enums;
 
 /**
- * Carpeta del expediente digital del colaborador. Es de plataforma (no varía
- * por empresa); cada documento pertenece a una sola categoría.
+ * Clasificación interna de un documento del expediente: decide su visibilidad
+ * entre empresas. El usuario no la elige; la hereda de su
+ * `TipoDocumentoExpediente`. `Identificacion` es SÓLO para el INE: de ahí lo
+ * toman Entregas y Devoluciones (`ServicioIdentidadColaborador`).
  */
 enum CategoriaDocumentoExpediente: string
 {
     case Identificacion = 'identificacion';
+    case Personal = 'personal';
     case Contratos = 'contratos';
     case Fiscal = 'fiscal';
     case SeguridadSocial = 'seguridad_social';
@@ -21,6 +24,7 @@ enum CategoriaDocumentoExpediente: string
     {
         return match ($this) {
             self::Identificacion => 'Identificación',
+            self::Personal => 'Personal',
             self::Contratos => 'Contratos',
             self::Fiscal => 'Fiscal',
             self::SeguridadSocial => 'Seguridad social',
@@ -41,7 +45,7 @@ enum CategoriaDocumentoExpediente: string
     public function viajaConLaPersona(): bool
     {
         return match ($this) {
-            self::Identificacion, self::Fiscal, self::SeguridadSocial => true,
+            self::Identificacion, self::Personal, self::Fiscal, self::SeguridadSocial => true,
             default => false,
         };
     }

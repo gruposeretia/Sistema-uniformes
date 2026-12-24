@@ -114,3 +114,25 @@ it('las entregas quedan agrupadas en el periodo de la empresa correcta, sin fuga
             ->has('periodos.1.entregas', 1)
             ->where('periodos.1.entregas.0.id', $entregaSiesa->id));
 });
+
+it('el perfil trae el histórico en una carga aparte, sin salir de la página', function () {
+    $c = Colaborador::factory()->create();
+
+    $this->actingAs(usuarioCon(RolSistema::Administrador->value))
+        ->get("/colaboradores/{$c->id}")
+        ->assertInertia(fn ($page) => $page
+            ->missing('periodos')
+            ->loadDeferredProps(fn ($diferido) => $diferido
+                ->has('periodos', 1)
+                ->where('periodos.0.actual', true)));
+});
+
+it('el perfil no entrega el histórico a un rol sin alcance global', function () {
+    $c = Colaborador::factory()->create();
+
+    $this->actingAs(usuarioCon(RolSistema::Supervisor->value, [$c->empresa]))
+        ->get("/colaboradores/{$c->id}")
+        ->assertInertia(fn ($page) => $page
+            ->where('puedeVerHistorico', false)
+            ->where('periodos', null));
+});

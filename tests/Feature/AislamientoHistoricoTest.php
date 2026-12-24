@@ -122,7 +122,7 @@ it('el usuario de origen NO puede escribir en el expediente', function () {
     // subir documento nuevo
     $this->actingAs($this->userDasti)
         ->post("{$this->base}/expediente", [
-            'categoria' => 'contratos', 'nombre' => 'Intruso',
+            'tipo_documento_id' => tipoDocumentoDe(CategoriaDocumentoExpediente::Contratos), 'nombre' => 'Intruso',
             'archivo' => UploadedFile::fake()->create('x.pdf', 5, 'application/pdf'),
         ])->assertForbidden();
 
@@ -135,7 +135,7 @@ it('el usuario de origen NO puede escribir en el expediente', function () {
     // editar metadata / cambiar categoría
     $this->actingAs($this->userDasti)
         ->put("{$this->base}/expediente/{$this->contratos->id}", [
-            'categoria' => 'contratos', 'nombre' => 'Renombrado', 'descripcion' => null,
+            'tipo_documento_id' => null, 'nombre' => 'Renombrado', 'descripcion' => null,
         ])->assertForbidden();
 
     // toggle (eliminar)
