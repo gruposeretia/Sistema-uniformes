@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
+import { QrCode, Users, Warehouse } from '@lucide/vue';
 import { ref, watch } from 'vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
 import EncabezadoPagina from '@/components/sistema/EncabezadoPagina.vue';
 import InputError from '@/components/InputError.vue';
+import EscenaPasos from '@/components/sistema/visual/EscenaPasos.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { COLOR } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada } from '@/types/sistema';
 
 const props = defineProps<{
@@ -117,10 +120,34 @@ function enviar(): void {
     <Head title="Nueva ronda de inventario físico" />
 
     <div class="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4">
-        <EncabezadoPagina
-            titulo="Nueva ronda de inventario físico"
-            descripcion="Una sola ronda por empresa: incluye las existencias por cantidad de todos sus almacenes (cada renglón con su almacén), lo que cada colaborador tiene bajo custodia por cantidad (cada renglón con su custodio y finalidad) y todas sus unidades identificadas, estén en almacén o asignadas a alguien. Varios encargados pueden trabajarla al mismo tiempo. Al iniciar se congela ese universo — lo que cambie después no altera la ronda."
-        />
+        <EncabezadoPagina titulo="Nueva ronda de inventario físico" />
+
+        <div>
+            <EscenaPasos
+                union="ninguna"
+                :pasos="[
+                    {
+                        icono: Warehouse,
+                        color: COLOR.ambar,
+                        texto: 'Lo del almacén',
+                    },
+                    {
+                        icono: Users,
+                        color: COLOR.azul,
+                        texto: 'Lo que tiene la gente',
+                    },
+                    {
+                        icono: QrCode,
+                        color: COLOR.morado,
+                        texto: 'Lo que lleva QR',
+                    },
+                ]"
+            />
+            <p class="text-muted-foreground text-center text-sm">
+                Al iniciar se guarda lo que hay en ese momento; lo que cambie
+                después no altera la ronda.
+            </p>
+        </div>
 
         <form class="flex flex-col gap-5" @submit.prevent="enviar">
             <div class="grid gap-1.5">
@@ -180,42 +207,45 @@ function enviar(): void {
                 </template>
                 <template v-else-if="cargandoUniverso">Calculando…</template>
                 <template v-else-if="universo !== null">
-                    <p>Se incluirán en el snapshot inicial:</p>
-                    <ul class="mt-1 list-disc space-y-0.5 pl-5">
-                        <li>
-                            <strong class="tabular-nums">{{
-                                universo.total
-                            }}</strong>
-                            unidad(es) identificada(s) — en almacén, asignadas,
-                            en reparación o inservibles.
-                        </li>
-                        <li>
-                            <strong class="tabular-nums">{{
-                                universo.existencias
-                            }}</strong>
-                            renglón(es) de artículos por cantidad, en
-                            <strong class="tabular-nums">{{
-                                universo.almacenes
-                            }}</strong>
-                            almacén(es).
-                        </li>
-                        <li>
-                            <strong class="tabular-nums">{{
-                                universo.custodias
-                            }}</strong>
-                            renglón(es) de artículos por cantidad bajo custodia
-                            de colaboradores (uno por persona, activo,
-                            talla/variante y finalidad).
-                        </li>
-                    </ul>
-                    <p class="text-muted-foreground mt-1 text-xs">
+                    <dl class="grid grid-cols-3 gap-2 text-center">
+                        <div>
+                            <dd class="text-xl font-bold tabular-nums">
+                                {{ universo.existencias }}
+                            </dd>
+                            <dt class="text-muted-foreground text-xs">
+                                renglones en {{ universo.almacenes }}
+                                {{
+                                    universo.almacenes === 1
+                                        ? 'almacén'
+                                        : 'almacenes'
+                                }}
+                            </dt>
+                        </div>
+                        <div>
+                            <dd class="text-xl font-bold tabular-nums">
+                                {{ universo.custodias }}
+                            </dd>
+                            <dt class="text-muted-foreground text-xs">
+                                renglones con la gente
+                            </dt>
+                        </div>
+                        <div>
+                            <dd class="text-xl font-bold tabular-nums">
+                                {{ universo.total }}
+                            </dd>
+                            <dt class="text-muted-foreground text-xs">
+                                unidades con QR
+                            </dt>
+                        </div>
+                    </dl>
+                    <p class="text-muted-foreground mt-2 text-center text-xs">
                         No se esperan unidades perdidas, robadas ni dadas de
                         baja.
                     </p>
                 </template>
                 <template v-else>
-                    No se pudo calcular el universo ahora; podrás iniciar la
-                    ronda igualmente.
+                    No se pudo calcular ahora; puedes iniciar la ronda
+                    igualmente.
                 </template>
             </div>
 

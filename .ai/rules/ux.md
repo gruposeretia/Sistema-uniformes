@@ -11,9 +11,13 @@ Regla permanente. Cada módulo / formulario / campo / acción ambiguo se explica
 con esta jerarquía, **sin** saturar de tooltips:
 
 1. **Label** comprensible por sí mismo.
-2. **Descripción de módulo** breve bajo el título (`EncabezadoPagina descripcion`),
-   redactada para un usuario no técnico. Existe en todos los `index` y formularios
-   principales.
+2. **Dibujo antes que texto** (preferencia del cliente, dic-2026): los listados y
+   formularios ya no llevan descripción bajo el título. Lo que haya que explicar
+   se muestra con las piezas de `components/sistema/visual/` (`EscenaPasos`,
+   `FranjaColor`, `Iniciales`, `CifraColor`, `CeldaTalla`, `FilaVisual`,
+   `OpcionDibujo`) y `EstadoVacio` con `icono` + `color`. Colores y dibujos salen
+   de `lib/estilosPerfil.ts`. Sin animaciones decorativas. Los botones conservan
+   lugar, orden y nombre: la gente ya los tiene aprendidos.
 3. **Texto de ayuda** bajo el campo cuando aporte (`<p class="text-muted-foreground text-xs">`).
 4. **`AyudaTooltip`** sólo para aclaraciones adicionales — nunca para ocultar
    información esencial.

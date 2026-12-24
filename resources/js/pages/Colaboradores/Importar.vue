@@ -21,7 +21,9 @@ import {
     CollapsibleContent,
     CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import { COLOR } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada } from '@/types/sistema';
+import '../../../css/visual.css';
 
 type ErrorImportacion = {
     fila: number;
@@ -196,10 +198,7 @@ async function descargarErrores() {
     <Head title="Importar colaboradores" />
 
     <div class="flex w-full flex-col gap-6 p-4">
-        <EncabezadoPagina
-            titulo="Importar colaboradores desde Excel"
-            descripcion="Elige la empresa destino. El número de empleado se genera automáticamente: no se captura en el archivo."
-        >
+        <EncabezadoPagina titulo="Importar colaboradores desde Excel">
             <template #acciones>
                 <Button v-if="urlPlantilla" variant="outline" as-child>
                     <a :href="urlPlantilla" download>
@@ -238,21 +237,45 @@ async function descargarErrores() {
                     </div>
                     <p v-if="!empresaId" class="text-muted-foreground text-xs">
                         Elige la empresa para descargar su plantilla y analizar
-                        el archivo. Los códigos de área, sucursal y servicio se
-                        buscan sólo dentro de esa empresa.
+                        el archivo.
                     </p>
                     <InputError :message="form.errors.empresa_id" />
                 </div>
-                <div class="text-muted-foreground text-sm">
-                    <p>Columnas de la plantilla:</p>
-                    <ul class="mt-1 list-inside list-disc">
-                        <li v-for="c in columnas" :key="c">
-                            {{ etiquetaColumna(c) }}
-                            <code class="bg-muted rounded px-1 text-xs">{{
-                                c
-                            }}</code>
-                        </li>
-                    </ul>
+                <div
+                    class="overflow-x-auto rounded-lg border"
+                    role="region"
+                    aria-label="Así debe ir la hoja de Excel"
+                    tabindex="0"
+                >
+                    <table class="w-full min-w-[720px] text-left text-xs">
+                        <thead
+                            class="vs-tono"
+                            :style="{ '--color': COLOR.verde }"
+                        >
+                            <tr>
+                                <th
+                                    v-for="c in columnas"
+                                    :key="c"
+                                    scope="col"
+                                    class="border-r px-2.5 py-2 align-top font-semibold last:border-r-0"
+                                >
+                                    {{ etiquetaColumna(c) }}
+                                    <code class="block font-normal">{{
+                                        c
+                                    }}</code>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody aria-hidden="true">
+                            <tr v-for="n in 2" :key="n" class="border-t">
+                                <td
+                                    v-for="c in columnas"
+                                    :key="c"
+                                    class="h-7 border-r last:border-r-0"
+                                />
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
                 <SubidaArchivo
                     v-model="archivo"
@@ -285,8 +308,9 @@ async function descargarErrores() {
                     <p v-if="analisis.columnas.desactualizada">
                         El área ya no se indica por nombre: ahora se usa su
                         código (<code>area_codigo</code>) y cada colaborador
-                        lleva su código de servicio (<code>servicio_codigo</code>).
-                        Descarga la plantilla actual y vuelve a intentarlo.
+                        lleva su código de servicio
+                        (<code>servicio_codigo</code>). Descarga la plantilla
+                        actual y vuelve a intentarlo.
                     </p>
                     <p v-else>
                         No se puede analizar fila por fila hasta que el archivo

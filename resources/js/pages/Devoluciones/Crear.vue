@@ -8,7 +8,7 @@ import {
     Split,
 } from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import AlertaProblemasMovil from '@/components/sistema/AlertaProblemasMovil.vue';
 import ApartadoTemporalBanner from '@/components/sistema/ApartadoTemporalBanner.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
@@ -20,6 +20,7 @@ import FirmaColaborador from '@/components/sistema/FirmaColaborador.vue';
 import type { MetodoFirma } from '@/components/sistema/FirmaColaborador.vue';
 import PadFirma from '@/components/sistema/PadFirma.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import Iniciales from '@/components/sistema/visual/Iniciales.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -245,6 +246,18 @@ function elegirEntrega(o: OpcionEntrega | null): void {
         { preserveState: false },
     );
 }
+
+// Las últimas entregas con algo por devolver, listas para tocarlas. Es sólo un
+// atajo del buscador: si la consulta falla, no se muestra nada.
+const recientes = ref<OpcionEntrega[]>([]);
+onMounted(async () => {
+    if (props.entrega || props.colaboradorContexto) return;
+    try {
+        recientes.value = (await buscarEntregas('')).slice(0, 6);
+    } catch {
+        recientes.value = [];
+    }
+});
 
 // ------------------------------------------------------------------
 // Entrega precargada: renglones + almacén destino
@@ -860,10 +873,7 @@ function enviar(): void {
     <Head title="Nueva devolución" />
 
     <div class="flex w-full flex-col gap-6 p-4">
-        <EncabezadoPagina
-            titulo="Registrar devolución"
-            descripcion="Registrar y firmar son un solo proceso: la devolución no queda concluida hasta que quien devuelve y quien recibe firman. Sólo los activos reutilizables reingresan al inventario del almacén destino."
-        />
+        <EncabezadoPagina titulo="Registrar devolución" />
 
         <template v-if="!entrega && colaboradorContexto">
             <div class="bg-muted/40 space-y-1 rounded-lg border p-3 text-sm">
@@ -952,10 +962,33 @@ function enviar(): void {
                         (v) => elegirEntrega(v as OpcionEntrega | null)
                     "
                 />
-                <p class="text-muted-foreground text-xs">
-                    Toda devolución se origina desde una entrega concreta.
-                </p>
             </div>
+            <section v-if="recientes.length" aria-labelledby="recientes">
+                <h2 id="recientes" class="mb-2 text-sm font-semibold">
+                    Entregas recientes
+                </h2>
+                <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <li v-for="e in recientes" :key="e.id">
+                        <button
+                            type="button"
+                            class="hover:border-primary/40 focus-visible:ring-ring flex size-full items-center gap-3 rounded-xl border p-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                            @click="elegirEntrega(e)"
+                        >
+                            <Iniciales :nombre="e.colaborador" :lado="2.75" />
+                            <span class="min-w-0">
+                                <span class="block font-semibold break-words">{{
+                                    e.colaborador ?? 'Sin colaborador'
+                                }}</span>
+                                <span
+                                    class="text-muted-foreground block text-xs"
+                                    >{{ e.folio }},
+                                    {{ fechaNegocio(e.fecha_entrega) }}</span
+                                >
+                            </span>
+                        </button>
+                    </li>
+                </ul>
+            </section>
             <Button variant="ghost" as-child class="w-fit">
                 <Link href="/devoluciones">Cancelar</Link>
             </Button>
@@ -1074,10 +1107,10 @@ function enviar(): void {
                                 "
                                 class="text-muted-foreground text-xs"
                             >
-                                Estos bienes son de
-                                «{{ entrega.empresa_inventario ?? '—' }}»:
-                                regresan al inventario de esa empresa, en un
-                                almacén que la abastezca.
+                                Estos bienes son de «{{
+                                    entrega.empresa_inventario ?? '—'
+                                }}»: regresan al inventario de esa empresa, en
+                                un almacén que la abastezca.
                             </p>
                             <InputError :message="form.errors.almacen_id" />
                         </div>
@@ -1092,9 +1125,6 @@ function enviar(): void {
                                 <span class="font-medium">{{
                                     fechaNegocio(hoy)
                                 }}</span>
-                                <span class="text-muted-foreground text-xs"
-                                    >· Asignada automáticamente</span
-                                >
                             </div>
                             <InputError :message="form.errors.fecha" />
                         </div>

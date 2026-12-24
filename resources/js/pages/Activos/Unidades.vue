@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ImageOff, QrCode, Search, X } from '@lucide/vue';
+import { QrCode, Search, X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
 import BotonesExportar from '@/components/sistema/BotonesExportar.vue';
 import BotonVer from '@/components/sistema/BotonVer.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
@@ -15,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
 import { claseEstadoVisibleUnidad } from '@/lib/estadoVisibleUnidad';
+import { COLOR, estiloActivo } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada } from '@/types/sistema';
 
 type UbicacionOperativa =
@@ -267,10 +269,7 @@ const vista = useVistaPreferida('unidades-activo');
     <Head title="Unidades" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Unidades de seguimiento individual"
-            descripcion="Cada fila es un objeto físico con código propio generado por el sistema. Selecciona una o varias para generar sus etiquetas QR."
-        >
+        <EncabezadoPagina titulo="Unidades de seguimiento individual">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/activos/unidades/exportar"
@@ -391,11 +390,15 @@ const vista = useVistaPreferida('unidades-activo');
 
         <EstadoVacio
             v-if="!unidades.data.length"
-            titulo="No hay unidades para mostrar"
+            :titulo="
+                hayFiltros ? 'Sin resultados' : 'Aún no hay unidades con QR'
+            "
+            :icono="QrCode"
+            :color="COLOR.morado"
             :descripcion="
                 hayFiltros
                     ? 'Ninguna unidad coincide con la búsqueda o los filtros aplicados.'
-                    : 'Las unidades se crean desde el alta de un activo de seguimiento individual.'
+                    : 'Se crean al dar de alta un activo de seguimiento individual.'
             "
         />
 
@@ -422,12 +425,12 @@ const vista = useVistaPreferida('unidades-activo');
                         alt=""
                         class="size-10 shrink-0 rounded-md border object-cover"
                     />
-                    <div
+                    <FichaIcono
                         v-else
-                        class="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-md border"
-                    >
-                        <ImageOff class="size-4" />
-                    </div>
+                        :icono="estiloActivo(u.activo ?? '').icono"
+                        :color="estiloActivo(u.activo ?? '').color"
+                        style="--lado: 2.5rem"
+                    />
                     <div class="min-w-0 flex-1">
                         <p
                             class="font-mono text-sm leading-snug font-medium break-words"
@@ -564,12 +567,12 @@ const vista = useVistaPreferida('unidades-activo');
                                 alt=""
                                 class="size-9 rounded-md border object-cover"
                             />
-                            <div
+                            <FichaIcono
                                 v-else
-                                class="bg-muted text-muted-foreground flex size-9 items-center justify-center rounded-md border"
-                            >
-                                <ImageOff class="size-4" />
-                            </div>
+                                :icono="estiloActivo(u.activo ?? '').icono"
+                                :color="estiloActivo(u.activo ?? '').color"
+                                style="--lado: 2.25rem"
+                            />
                         </td>
                         <td class="px-3 py-2">
                             <p class="font-mono font-medium">{{ u.codigo }}</p>

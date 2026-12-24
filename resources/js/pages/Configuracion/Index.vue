@@ -51,32 +51,32 @@ const campos: Campo[] = [
     {
         clave: 'color_principal',
         etiqueta: 'Color principal',
-        ayuda: 'Botones principales, elemento activo del menú y acentos de la aplicación.',
+        ayuda: 'Botones y menú activo',
     },
     {
         clave: 'color_hover_principal',
         etiqueta: 'Hover principal',
-        ayuda: 'Color al pasar el cursor sobre un botón o elemento principal.',
+        ayuda: 'Botón al pasar el cursor',
     },
     {
         clave: 'color_texto_boton_principal',
         etiqueta: 'Texto sobre botón principal',
-        ayuda: 'Debe contrastar bien con el color principal para seguir siendo legible.',
+        ayuda: 'Debe leerse bien sobre el color principal',
     },
     {
         clave: 'fondo_general',
         etiqueta: 'Fondo general',
-        ayuda: 'Fondo de la aplicación en modo claro.',
+        ayuda: 'Toda la pantalla, en modo claro',
     },
     {
         clave: 'fondo_tarjetas',
         etiqueta: 'Fondo de tarjetas',
-        ayuda: 'Fondo de cards, diálogos y menús desplegables en modo claro.',
+        ayuda: 'Tarjetas y ventanas, en modo claro',
     },
     {
         clave: 'fondo_sidebar',
         etiqueta: 'Fondo del sidebar',
-        ayuda: 'Fondo del menú lateral en modo claro.',
+        ayuda: 'Menú lateral, en modo claro',
     },
 ];
 
@@ -102,7 +102,7 @@ function guardar() {
     <div class="flex w-full flex-col gap-6 p-4">
         <EncabezadoPagina
             titulo="Personalización del sistema"
-            descripcion="Colores globales de la aplicación. Se aplican de inmediato para todos los usuarios y todas las empresas — no existe personalización por empresa."
+            descripcion="Los cambios se aplican a todas las empresas."
         />
 
         <form
@@ -111,40 +111,41 @@ function guardar() {
         >
             <div>
                 <h2 class="text-base font-semibold">Colores del sistema</h2>
-                <p class="text-muted-foreground mt-1 text-sm">
-                    Cada color tiene una muestra visual y su valor hexadecimal
-                    (#RRGGBB).
-                </p>
             </div>
 
             <fieldset :disabled="!puedeEditar" class="flex flex-col gap-5">
-                <div
-                    v-for="campo in campos"
-                    :key="campo.clave"
-                    class="flex flex-col gap-1.5"
-                >
-                    <Label :for="campo.clave">{{ campo.etiqueta }}</Label>
-                    <div class="flex items-center gap-3">
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <div
+                        v-for="campo in campos"
+                        :key="campo.clave"
+                        class="flex min-w-0 flex-col overflow-hidden rounded-xl border"
+                    >
                         <input
                             :id="campo.clave"
                             v-model="form[campo.clave]"
                             type="color"
-                            class="size-9 shrink-0 cursor-pointer rounded-md border p-0.5"
+                            class="focus-visible:ring-ring muestra h-20 w-full cursor-pointer border-b focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset disabled:cursor-not-allowed"
                             :aria-label="`Selector visual de ${campo.etiqueta.toLowerCase()}`"
                         />
-                        <Input
-                            v-model="form[campo.clave]"
-                            class="max-w-40 font-mono uppercase"
-                            maxlength="7"
-                            :aria-invalid="
-                                !!form.errors[campo.clave] || undefined
-                            "
-                        />
+                        <div class="flex flex-1 flex-col gap-1.5 p-3">
+                            <Label :for="campo.clave">{{
+                                campo.etiqueta
+                            }}</Label>
+                            <p class="text-muted-foreground text-xs">
+                                {{ campo.ayuda }}
+                            </p>
+                            <Input
+                                v-model="form[campo.clave]"
+                                class="mt-auto font-mono uppercase"
+                                maxlength="7"
+                                :aria-label="`Valor de ${campo.etiqueta.toLowerCase()}`"
+                                :aria-invalid="
+                                    !!form.errors[campo.clave] || undefined
+                                "
+                            />
+                            <InputError :message="form.errors[campo.clave]" />
+                        </div>
                     </div>
-                    <p class="text-muted-foreground text-xs">
-                        {{ campo.ayuda }}
-                    </p>
-                    <InputError :message="form.errors[campo.clave]" />
                 </div>
 
                 <div class="flex flex-col gap-1.5 border-t pt-5">
@@ -156,11 +157,6 @@ function guardar() {
                         />
                         Usar color secundario / acento
                     </label>
-                    <p class="text-muted-foreground text-xs">
-                        Opcional: sólo actívalo si aporta coherencia visual
-                        adicional (por ejemplo, para distinguir un elemento
-                        destacado).
-                    </p>
                     <div
                         v-if="usaColorSecundario && form.color_secundario"
                         class="mt-2 flex items-center gap-3"
@@ -266,3 +262,19 @@ function guardar() {
         </div>
     </div>
 </template>
+
+<style scoped>
+.muestra {
+    appearance: none;
+    padding: 0;
+    border-radius: 0;
+}
+.muestra::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+.muestra::-webkit-color-swatch,
+.muestra::-moz-color-swatch {
+    border: 0;
+    border-radius: 0;
+}
+</style>

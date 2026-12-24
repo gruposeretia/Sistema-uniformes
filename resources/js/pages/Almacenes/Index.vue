@@ -1,18 +1,9 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import {
-    Building2,
-    MapPin,
-    Plus,
-    Search,
-    UserRound,
-    Warehouse,
-    X,
-} from '@lucide/vue';
+import { Plus, Search, Warehouse, X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import type { AlmacenEditable } from '@/components/almacenes/FormularioAlmacen.vue';
 import FormularioAlmacen from '@/components/almacenes/FormularioAlmacen.vue';
-import AyudaTooltip from '@/components/sistema/AyudaTooltip.vue';
 import BotonEditar from '@/components/sistema/BotonEditar.vue';
 import BotonEliminar from '@/components/sistema/BotonEliminar.vue';
 import BotonesExportar from '@/components/sistema/BotonesExportar.vue';
@@ -23,6 +14,8 @@ import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import Paginacion from '@/components/sistema/Paginacion.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import FranjaColor from '@/components/sistema/visual/FranjaColor.vue';
+import Iniciales from '@/components/sistema/visual/Iniciales.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -34,13 +27,8 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { COLOR, colorDe } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada, Paginado } from '@/types/sistema';
 
 type EmpresaChip = { id: number; nombre_comercial: string };
@@ -215,10 +203,7 @@ const vista = useVistaPreferida('almacenes');
     <Head title="Almacenes" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Almacenes"
-            descripcion="Administra los lugares físicos donde se resguardan las existencias. Un almacén puede abastecer a varias empresas / razones sociales; su inventario se mantiene separado por empresa."
-        >
+        <EncabezadoPagina titulo="Almacenes">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/almacenes/exportar"
@@ -305,11 +290,17 @@ const vista = useVistaPreferida('almacenes');
 
         <EstadoVacio
             v-if="!almacenes.data.length"
-            titulo="No hay almacenes para mostrar"
+            :icono="Warehouse"
+            :color="COLOR.ambar"
+            :titulo="
+                hayFiltrosActivos
+                    ? 'No hay almacenes para mostrar'
+                    : 'Aún no hay almacenes'
+            "
             :descripcion="
                 hayFiltrosActivos
                     ? 'Ningún almacén coincide con la búsqueda o los filtros aplicados.'
-                    : 'No hay almacenes registrados.'
+                    : undefined
             "
         >
             <template v-if="hayFiltrosActivos" #acciones>
@@ -324,129 +315,84 @@ const vista = useVistaPreferida('almacenes');
             </template>
         </EstadoVacio>
 
-        <TooltipProvider v-else-if="vista === 'cards'" :delay-duration="150">
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <div
-                    v-for="a in almacenes.data"
-                    :key="a.id"
-                    role="button"
-                    tabindex="0"
-                    :aria-label="`Ver detalles de ${a.nombre}`"
-                    class="group focus-visible:ring-ring hover:border-primary/20 flex cursor-pointer flex-col gap-3 rounded-xl border p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                    @click="verDetalle(a)"
-                    @keydown.enter="verDetalle(a)"
-                    @keydown.space.prevent="verDetalle(a)"
-                >
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="flex min-w-0 items-center gap-2.5">
-                            <span
-                                class="bg-muted/60 flex size-9 shrink-0 items-center justify-center rounded-lg border"
-                            >
-                                <Warehouse
-                                    class="text-muted-foreground size-4"
-                                />
-                            </span>
-                            <div class="min-w-0">
-                                <p class="truncate font-medium">
-                                    {{ a.nombre }}
-                                </p>
-                                <p
-                                    class="text-muted-foreground flex items-center gap-1 font-mono text-xs"
-                                >
-                                    {{ a.codigo ?? '—' }}
-                                    <AyudaTooltip
-                                        texto="Identificador interno del almacén (único a nivel plataforma)."
-                                        etiqueta="Ayuda sobre el código"
-                                    />
-                                </p>
-                            </div>
-                        </div>
-                        <Tooltip>
-                            <TooltipTrigger as-child>
-                                <Badge
-                                    :variant="
-                                        a.activo ? 'success' : 'secondary'
-                                    "
-                                >
-                                    {{ a.activo ? 'Activo' : 'Eliminado' }}
-                                </Badge>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                                {{
-                                    a.activo
-                                        ? 'Disponible para operaciones.'
-                                        : 'No disponible para operaciones desde este almacén; el catálogo de activos y los históricos no se modifican.'
-                                }}
-                            </TooltipContent>
-                        </Tooltip>
-                    </div>
+        <div
+            v-else-if="vista === 'cards'"
+            class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        >
+            <div
+                v-for="a in almacenes.data"
+                :key="a.id"
+                role="button"
+                tabindex="0"
+                :aria-label="`Ver detalles de ${a.nombre}`"
+                class="focus-visible:ring-ring hover:border-primary/40 flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                @click="verDetalle(a)"
+                @keydown.enter="verDetalle(a)"
+                @keydown.space.prevent="verDetalle(a)"
+            >
+                <FranjaColor :color="COLOR.ambar" :icono="Warehouse">
+                    <template v-if="!a.activo" #insignia>
+                        <Badge variant="secondary">Eliminado</Badge>
+                    </template>
+                </FranjaColor>
 
-                    <div
-                        class="text-muted-foreground flex flex-col gap-1 text-sm"
+                <div class="px-4 pt-3 pb-3 text-sm">
+                    <p
+                        class="text-base leading-tight font-semibold break-words"
                     >
-                        <p class="flex items-center gap-1.5">
-                            <UserRound class="size-3.5 shrink-0" />
-                            <span class="line-clamp-1">
-                                {{
-                                    a.responsable
-                                        ? a.responsable.nombre_completo
-                                        : 'Sin responsable asignado'
-                                }}
-                            </span>
-                        </p>
-                        <p v-if="a.direccion" class="flex items-center gap-1.5">
-                            <MapPin class="size-3.5 shrink-0" />
-                            <span class="line-clamp-1">{{ a.direccion }}</span>
-                        </p>
-                    </div>
-
-                    <div
-                        class="bg-muted/40 rounded-lg px-3 py-2"
+                        {{ a.nombre }}
+                    </p>
+                    <p
+                        v-if="a.responsable"
+                        class="mt-2 flex items-center gap-2"
+                    >
+                        <Iniciales
+                            :nombre="a.responsable.nombre_completo"
+                            :lado="1.75"
+                        />
+                        <span class="min-w-0 break-words">{{
+                            a.responsable.nombre_completo
+                        }}</span>
+                    </p>
+                    <p v-else class="text-muted-foreground mt-2">
+                        Sin responsable asignado
+                    </p>
+                    <ul
+                        class="mt-2.5 flex flex-wrap gap-1.5"
                         aria-label="Empresas abastecidas"
                     >
-                        <p
-                            class="text-muted-foreground flex items-center gap-1 text-xs"
+                        <li
+                            v-for="e in a.empresas"
+                            :key="e.id"
+                            class="vs-tono max-w-full rounded-md px-2 py-0.5 text-xs font-semibold break-words"
+                            :style="{ '--color': colorDe(e.nombre_comercial) }"
                         >
-                            <Building2 class="size-3" /> Abastece a
-                            {{ a.empresas_count }}
-                            {{
-                                a.empresas_count === 1 ? 'empresa' : 'empresas'
-                            }}
-                        </p>
-                        <div class="mt-1 flex flex-wrap gap-1">
-                            <Badge
-                                v-for="e in a.empresas"
-                                :key="e.id"
-                                variant="outline"
-                                class="text-xs"
-                            >
-                                {{ e.nombre_comercial }}
-                            </Badge>
-                        </div>
-                    </div>
+                            {{ e.nombre_comercial }}
+                        </li>
+                    </ul>
+                </div>
 
-                    <div class="mt-auto flex flex-wrap gap-2 pt-1">
-                        <BotonVer @click.stop="verDetalle(a)" />
-                        <BotonEditar
-                            v-if="permisos.editar"
-                            @click.stop="editar(a)"
-                        />
-                        <BotonEliminar
-                            v-if="permisos.administrar && a.activo"
-                            @click.stop="alternarEstado(a)"
-                        />
-                        <Button
-                            v-else-if="permisos.administrar"
-                            variant="outline"
-                            size="sm"
-                            @click.stop="alternarEstado(a)"
-                        >
-                            Restaurar
-                        </Button>
-                    </div>
+                <div class="mt-auto flex flex-wrap gap-2 px-4 pb-4">
+                    <BotonVer @click.stop="verDetalle(a)" />
+                    <BotonEditar
+                        v-if="permisos.editar"
+                        @click.stop="editar(a)"
+                    />
+                    <BotonEliminar
+                        v-if="permisos.administrar && a.activo"
+                        @click.stop="alternarEstado(a)"
+                    />
+                    <Button
+                        v-else-if="permisos.administrar"
+                        variant="outline"
+                        size="sm"
+                        @click.stop="alternarEstado(a)"
+                    >
+                        Restaurar
+                    </Button>
                 </div>
             </div>
-        </TooltipProvider>
+        </div>
 
         <div v-else class="overflow-x-auto rounded-xl border">
             <table class="w-full min-w-[720px] text-sm">

@@ -3,9 +3,12 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import {
     Boxes,
     Calendar,
+    CircleCheck,
     MapPin,
+    PenLine,
     Plus,
     Search,
+    Undo2,
     User,
     UserCog,
     X,
@@ -20,11 +23,16 @@ import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import Paginacion from '@/components/sistema/Paginacion.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import FilaVisual from '@/components/sistema/visual/FilaVisual.vue';
+import Iniciales from '@/components/sistema/visual/Iniciales.vue';
+import ListaFilas from '@/components/sistema/visual/ListaFilas.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
 import { varianteBadgeEstadoDevolucion } from '@/lib/estadoDevolucion';
+import { COLOR } from '@/lib/estilosPerfil';
+import { fechaHora } from '@/lib/fecha';
 import type { EmpresaAutorizada, Paginado } from '@/types/sistema';
 
 type Devolucion = {
@@ -197,16 +205,47 @@ function limpiarFiltros(): void {
 }
 
 const vista = useVistaPreferida('devoluciones', 'tabla');
+
+/**
+ * Mediodía UTC: el mismo día en la zona del sistema, sin el desfase que daría
+ * leer "Y-m-d" como medianoche.
+ */
+function diaNegocio(fecha: string): string {
+    return fechaHora(`${fecha}T12:00:00Z`, {
+        dateStyle: undefined,
+        timeStyle: undefined,
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
+}
+
+/** Lo que falta de firmar va primero. */
+const grupos = computed(() => {
+    const filas = props.devoluciones.data;
+
+    return [
+        {
+            titulo: 'Falta la firma',
+            icono: PenLine,
+            color: COLOR.ambar,
+            filas: filas.filter((d) => d.estado === 'pendiente_firma'),
+        },
+        {
+            titulo: 'Confirmadas',
+            icono: CircleCheck,
+            color: COLOR.verde,
+            filas: filas.filter((d) => d.estado !== 'pendiente_firma'),
+        },
+    ].filter((g) => g.filas.length);
+});
 </script>
 
 <template>
     <Head title="Devoluciones" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Devoluciones"
-            descripcion="Registra los activos o prendas que un colaborador regresa a un almacén y su condición. Solo los reutilizables reingresan al inventario."
-        >
+        <EncabezadoPagina titulo="Devoluciones">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/devoluciones/exportar"
@@ -321,7 +360,8 @@ const vista = useVistaPreferida('devoluciones', 'tabla');
         <EstadoVacio
             v-if="!devoluciones.data.length"
             titulo="No hay devoluciones"
-            descripcion="Registra una devolución cuando un colaborador entregue activos."
+            :icono="Undo2"
+            :color="COLOR.turquesa"
         />
 
         <div
@@ -392,62 +432,43 @@ const vista = useVistaPreferida('devoluciones', 'tabla');
             </div>
         </div>
 
-        <div v-else class="overflow-x-auto rounded-xl border">
-            <table class="w-full min-w-[640px] text-sm">
-                <thead class="bg-muted/50 text-muted-foreground text-left">
-                    <tr>
-                        <th class="px-3 py-2 font-medium">Folio</th>
-                        <th class="px-3 py-2 font-medium">Empresa</th>
-                        <th class="px-3 py-2 font-medium">Colaborador</th>
-                        <th class="px-3 py-2 font-medium">Sucursal</th>
-                        <th class="px-3 py-2 font-medium">Estado</th>
-                        <th class="px-3 py-2 font-medium">Fecha</th>
-                        <th class="px-3 py-2 text-right font-medium">
-                            Renglones
-                        </th>
-                        <th class="px-3 py-2 font-medium">Registró</th>
-                        <th class="px-3 py-2 font-medium">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="d in devoluciones.data"
-                        :key="d.id"
-                        class="hover:bg-muted/40 border-t transition-colors"
-                    >
-                        <td class="px-3 py-2 font-medium">{{ d.folio }}</td>
-                        <td class="px-3 py-2">{{ d.empresa }}</td>
-                        <td class="px-3 py-2">
-                            {{ d.colaborador
-                            }}<span
-                                v-if="d.numero_empleado"
-                                class="text-muted-foreground text-xs"
-                            >
-                                (N.º {{ d.numero_empleado }})</span
-                            >
-                        </td>
-                        <td class="px-3 py-2">{{ d.sucursal }}</td>
-                        <td class="px-3 py-2">
-                            <Badge
-                                :variant="
-                                    varianteBadgeEstadoDevolucion(d.estado)
-                                "
-                                >{{ d.estado_etiqueta }}</Badge
-                            >
-                        </td>
-                        <td class="text-muted-foreground px-3 py-2">
-                            {{ d.fecha }}
-                        </td>
-                        <td class="px-3 py-2 text-right">{{ d.renglones }}</td>
-                        <td class="text-muted-foreground px-3 py-2">
-                            {{ d.registrada_por }}
-                        </td>
-                        <td class="px-3 py-2">
-                            <BotonVer :href="`/devoluciones/${d.id}`" />
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
+        <div v-else class="flex flex-col gap-4">
+            <ListaFilas
+                v-for="g in grupos"
+                :key="g.titulo"
+                :titulo="g.titulo"
+                :icono="g.icono"
+                :color="g.color"
+            >
+                <FilaVisual
+                    v-for="d in g.filas"
+                    :key="d.id"
+                    :titulo="d.colaborador ?? 'Sin colaborador'"
+                    :detalle="
+                        [d.numero_empleado, d.sucursal, d.empresa]
+                            .filter(Boolean)
+                            .join(', ')
+                    "
+                >
+                    <template #inicio>
+                        <Iniciales :nombre="d.colaborador" />
+                    </template>
+                    <template #datos>
+                        <span class="text-foreground lg:w-24">
+                            {{ d.renglones }}
+                            {{ d.renglones === 1 ? 'artículo' : 'artículos' }}
+                        </span>
+                        <span class="text-xs lg:w-40"
+                            >Registró {{ d.registrada_por }}</span
+                        >
+                        <span class="lg:w-28">{{ diaNegocio(d.fecha) }}</span>
+                        <span class="text-xs lg:w-32">{{ d.folio }}</span>
+                    </template>
+                    <template #acciones>
+                        <BotonVer :href="`/devoluciones/${d.id}`" />
+                    </template>
+                </FilaVisual>
+            </ListaFilas>
         </div>
 
         <Paginacion :links="devoluciones.links" :total="devoluciones.total" />

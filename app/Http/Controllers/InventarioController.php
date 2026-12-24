@@ -20,6 +20,7 @@ use App\Models\Almacen;
 use App\Models\CategoriaActivo;
 use App\Models\Empresa;
 use App\Models\SaldoInventario;
+use App\Models\Talla;
 use App\Models\TipoActivo;
 use App\Models\UnidadActivo;
 use App\Servicios\ServicioInventario;
@@ -29,6 +30,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -52,12 +54,12 @@ class InventarioController extends Controller
         $filtros = $this->filtrosListado($request);
         $empresaFiltro = $this->empresaDelFiltro($request);
 
-        $saldos = $this->consultaSaldos($request, $filtros)
-            ->orderBy('empresa_id')
-            ->orderBy('almacen_id')
-            ->paginate($this->porPagina())
-            ->withQueryString()
-            ->through(fn (SaldoInventario $s): array => $this->filaSaldo($s));
+        $paginaSaldos = $this->ordenarPorUrgencia($this->consultaSaldos($request, $filtros))
+            // Un renglón en pantalla reúne varias variantes: caben más por página.
+            ->paginate($this->porPagina() * 3)
+            ->withQueryString();
+        $tallas = $this->tallasCompletas($request, $filtros, $paginaSaldos->getCollection());
+        $saldos = $paginaSaldos->through(fn (SaldoInventario $s): array => $this->filaSaldo($s));
 
         $usuario = $request->user();
         $idsScope = $this->idsScopeInventario($request);
@@ -83,6 +85,7 @@ class InventarioController extends Controller
 
         return Inertia::render('Inventario/Index', [
             'saldos' => $saldos,
+            'tallas' => $tallas,
             'individuales' => $individuales,
             'filtros' => [...$filtros, 'empresa_id' => $empresaFiltro?->id],
             'empresasAutorizadas' => $this->opcionesEmpresas($request),
@@ -101,6 +104,66 @@ class InventarioController extends Controller
                 'minimos' => $request->user()->can('inventario.minimos'),
             ],
         ]);
+    }
+
+    /**
+     * Primero lo que más urge surtir. Las variantes de un mismo activo en un
+     * mismo almacén quedan siempre juntas y en el orden del catálogo.
+     *
+     * @param  Builder<SaldoInventario>  $consulta
+     * @return Builder<SaldoInventario>
+     */
+    private function ordenarPorUrgencia(Builder $consulta): Builder
+    {
+        $urgencia = DB::table('saldos_inventario as grupo')
+            ->selectRaw('SUM(CASE WHEN grupo.cantidad <= 0 THEN 1000 WHEN grupo.cantidad <= grupo.minimo THEN 1 ELSE 0 END)')
+            ->whereColumn('grupo.empresa_id', 'saldos_inventario.empresa_id')
+            ->whereColumn('grupo.almacen_id', 'saldos_inventario.almacen_id')
+            ->whereColumn('grupo.activo_id', 'saldos_inventario.activo_id');
+
+        return $consulta
+            ->orderByDesc($urgencia)
+            ->orderBy('empresa_id')
+            ->orderBy('almacen_id')
+            ->orderBy('activo_id')
+            ->orderBy(Talla::query()->select('orden')->whereColumn('tallas.id', 'saldos_inventario.talla_id'))
+            ->orderBy('id');
+    }
+
+    /**
+     * Todas las variantes de cada activo que EMPIEZA en esta página: la
+     * paginación es por variante y podría partir un activo entre dos páginas.
+     * El que viene de la página anterior ya se mostró completo allá.
+     *
+     * @param  array<string, mixed>  $filtros
+     * @param  Collection<int, SaldoInventario>  $pagina
+     * @return list<array<string, mixed>>
+     */
+    private function tallasCompletas(Request $request, array $filtros, Collection $pagina): array
+    {
+        if ($pagina->isEmpty()) {
+            return [];
+        }
+
+        $clave = fn (SaldoInventario $s): string => "{$s->empresa_id}-{$s->almacen_id}-{$s->activo_id}";
+        $clavesPagina = $pagina->map($clave)->unique();
+
+        $grupos = $this->ordenarPorUrgencia($this->consultaSaldos($request, $filtros))
+            ->whereIn('empresa_id', $pagina->pluck('empresa_id')->unique())
+            ->whereIn('almacen_id', $pagina->pluck('almacen_id')->unique())
+            ->whereIn('activo_id', $pagina->pluck('activo_id')->unique())
+            ->get()
+            ->toBase()
+            ->groupBy($clave)
+            ->only($clavesPagina->all());
+
+        $idsPagina = $pagina->pluck('id');
+        $empiezanAqui = $grupos->filter(fn (Collection $g): bool => $idsPagina->contains($g->first()?->id));
+
+        return array_values(($empiezanAqui->isEmpty() ? $grupos : $empiezanAqui)
+            ->flatten(1)
+            ->map(fn (SaldoInventario $s): array => $this->filaSaldo($s))
+            ->all());
     }
 
     /**

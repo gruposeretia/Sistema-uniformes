@@ -1,0 +1,18 @@
+/*
+ * Tono suave de un color: fondo claro y dibujo oscuro (al revés en modo
+ * oscuro). Mismos colores que el perfil del colaborador.
+ */
+.vs-tono {
+    color: color-mix(in srgb, var(--color) 62%, black);
+    background-color: color-mix(in srgb, var(--color) 22%, transparent);
+}
+.dark .vs-tono {
+    color: color-mix(in srgb, var(--color) 60%, white);
+    background-color: color-mix(in srgb, var(--color) 28%, transparent);
+}
+.vs-texto {
+    color: color-mix(in srgb, var(--color) 72%, black);
+}
+.dark .vs-texto {
+    color: color-mix(in srgb, var(--color) 70%, white);
+}

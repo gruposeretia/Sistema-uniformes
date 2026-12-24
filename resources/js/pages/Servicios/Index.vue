@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { Building2, FileSignature, MapPin, Plus, Search, X } from '@lucide/vue';
+import { MapPin, Plus, Search, X, FileText } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import type { ServicioEditable } from '@/components/servicios/FormularioServicio.vue';
 import FormularioServicio from '@/components/servicios/FormularioServicio.vue';
@@ -14,6 +14,7 @@ import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import Paginacion from '@/components/sistema/Paginacion.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import FranjaColor from '@/components/sistema/visual/FranjaColor.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,6 +27,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { COLOR, colorDe } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada, Paginado } from '@/types/sistema';
 
 type ContratoOpcion = { id: number; nombre: string; activo: boolean };
@@ -222,10 +224,7 @@ function alternarEstado(s: ServicioFila): void {
     <Head title="Servicios" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Servicios"
-            descripcion="Puestos operativos derivados de un contrato, donde trabajan los colaboradores y sus activos asignados."
-        >
+        <EncabezadoPagina titulo="Servicios">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/servicios/exportar"
@@ -328,11 +327,17 @@ function alternarEstado(s: ServicioFila): void {
 
         <EstadoVacio
             v-if="!servicios.data.length"
-            titulo="No hay servicios para mostrar"
+            :icono="MapPin"
+            :color="COLOR.verde"
+            :titulo="
+                hayFiltrosActivos
+                    ? 'No hay servicios para mostrar'
+                    : 'Aún no hay servicios'
+            "
             :descripcion="
                 hayFiltrosActivos
                     ? 'Ningún servicio coincide con la búsqueda o los filtros aplicados.'
-                    : 'No hay servicios registrados todavía.'
+                    : undefined
             "
         >
             <template v-if="hayFiltrosActivos" #acciones>
@@ -349,7 +354,7 @@ function alternarEstado(s: ServicioFila): void {
 
         <div
             v-else-if="vista === 'cards'"
-            class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+            class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
         >
             <div
                 v-for="s in servicios.data"
@@ -357,56 +362,45 @@ function alternarEstado(s: ServicioFila): void {
                 role="button"
                 tabindex="0"
                 :aria-label="`Ver detalles de ${s.nombre}`"
-                class="group focus-visible:ring-ring hover:border-primary/20 flex cursor-pointer flex-col gap-3 rounded-xl border p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                class="focus-visible:ring-ring hover:border-primary/40 flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border transition-colors focus-visible:ring-2 focus-visible:outline-none"
                 @click="verDetalle(s)"
                 @keydown.enter="verDetalle(s)"
                 @keydown.space.prevent="verDetalle(s)"
             >
-                <div class="flex items-start justify-between gap-2">
-                    <div class="flex min-w-0 items-center gap-2.5">
-                        <span
-                            class="bg-muted/60 flex size-9 shrink-0 items-center justify-center rounded-lg border"
-                        >
-                            <MapPin class="text-muted-foreground size-4" />
-                        </span>
-                        <div class="min-w-0">
-                            <p class="truncate font-medium">{{ s.nombre }}</p>
-                            <p class="text-muted-foreground font-mono text-xs">
-                                {{ s.codigo ?? '—' }}
-                            </p>
-                        </div>
-                    </div>
-                    <Badge :variant="s.activo ? 'success' : 'secondary'">
-                        {{ s.activo ? 'Activo' : 'Eliminado' }}
-                    </Badge>
-                </div>
-
-                <div class="text-muted-foreground flex flex-col gap-1 text-xs">
-                    <span class="flex items-center gap-1.5">
-                        <FileSignature class="size-3" />
-                        {{ s.contrato.nombre }}
-                        <Badge
-                            v-if="!s.contrato.activo"
-                            variant="secondary"
-                            class="ml-1"
-                            >Contrato inactivo</Badge
-                        >
-                    </span>
-                    <span class="flex items-center gap-1.5">
-                        <Building2 class="size-3" />
-                        {{ s.empresa.nombre_comercial }} · Sucursal
-                        {{ s.sucursal.nombre }}
-                    </span>
-                </div>
-
-                <p
-                    v-if="s.descripcion"
-                    class="text-muted-foreground line-clamp-2 text-sm"
+                <FranjaColor
+                    :color="colorDe(s.empresa.nombre_comercial)"
+                    :icono="MapPin"
                 >
-                    {{ s.descripcion }}
-                </p>
+                    <template v-if="!s.activo" #insignia>
+                        <Badge variant="secondary">Eliminado</Badge>
+                    </template>
+                </FranjaColor>
 
-                <div class="mt-auto flex flex-wrap gap-2 pt-1">
+                <div class="px-4 pt-3 pb-3 text-sm">
+                    <p
+                        class="text-base leading-tight font-semibold break-words"
+                    >
+                        {{ s.nombre }}
+                    </p>
+                    <p class="text-muted-foreground mt-0.5 text-xs break-words">
+                        {{ s.empresa.nombre_comercial }}, sucursal
+                        {{ s.sucursal.nombre }}
+                    </p>
+                    <p class="mt-2 flex items-start gap-1.5">
+                        <FileText
+                            class="text-muted-foreground mt-0.5 size-4 shrink-0"
+                            aria-hidden="true"
+                        />
+                        <span class="min-w-0 break-words">
+                            {{ s.contrato.nombre }}
+                            <Badge v-if="!s.contrato.activo" variant="secondary"
+                                >Contrato inactivo</Badge
+                            >
+                        </span>
+                    </p>
+                </div>
+
+                <div class="mt-auto flex flex-wrap gap-2 px-4 pb-4">
                     <BotonVer @click.stop="verDetalle(s)" />
                     <BotonEditar
                         v-if="permisos.editar"

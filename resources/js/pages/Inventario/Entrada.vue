@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { AlertTriangle, Plus, Trash2 } from '@lucide/vue';
+import { AlertTriangle, Plus, Trash2, Truck, Warehouse } from '@lucide/vue';
 import { computed, reactive, ref } from 'vue';
 import AyudaTooltip from '@/components/sistema/AyudaTooltip.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
 import EncabezadoPagina from '@/components/sistema/EncabezadoPagina.vue';
 import InputError from '@/components/InputError.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import EscenaPasos from '@/components/sistema/visual/EscenaPasos.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -18,6 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { COLOR } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada } from '@/types/sistema';
 
 const props = defineProps<{ empresasAutorizadas: EmpresaAutorizada[] }>();
@@ -289,10 +291,7 @@ function enviar() {
     <Head title="Registrar ingreso de stock" />
 
     <div class="flex w-full flex-col gap-6 p-4">
-        <EncabezadoPagina
-            titulo="Registrar ingreso de stock"
-            descripcion="Suma existencias de activos que ya existen en el catálogo a un almacén, por ejemplo por una compra, recepción de mercancía o carga inicial. Cada movimiento queda registrado."
-        />
+        <EncabezadoPagina titulo="Registrar ingreso de stock" />
 
         <div
             v-if="enviado && hayErrores"
@@ -305,6 +304,18 @@ function enviar() {
                 marcados.</span
             >
         </div>
+
+        <EscenaPasos
+            :pasos="[
+                { icono: Truck, color: COLOR.azul, texto: 'Llega' },
+                {
+                    icono: Warehouse,
+                    color: almacenSel ? COLOR.ambar : null,
+                    texto: 'Entra al almacén',
+                    detalle: almacenSel?.nombre,
+                },
+            ]"
+        />
 
         <form class="space-y-6" @submit.prevent="enviar">
             <div class="grid gap-4 sm:grid-cols-2">
@@ -326,11 +337,6 @@ function enviar() {
                                 alElegirEmpresa(v as EmpresaAutorizada | null)
                         "
                     />
-                    <p class="text-muted-foreground text-xs">
-                        El almacén y los activos se acotan a esta empresa. Sólo
-                        se ofrecen las variantes que la empresa tenga
-                        habilitadas.
-                    </p>
                     <InputError :message="form.errors.empresa_id" />
                 </div>
 
@@ -364,9 +370,6 @@ function enviar() {
                             (v) => alElegirAlmacen(v as AlmacenOpcion | null)
                         "
                     />
-                    <p class="text-muted-foreground text-xs">
-                        Lugar físico donde ingresarán las existencias.
-                    </p>
                     <InputError :message="form.errors.almacen_id" />
                 </div>
 
@@ -384,11 +387,6 @@ function enviar() {
                         placeholder="Compra OC-1042 · Recepción de mercancía · Inventario inicial"
                         :aria-invalid="!!form.errors.motivo || undefined"
                     />
-                    <p class="text-muted-foreground text-xs">
-                        Indica el origen o motivo del ingreso, por ejemplo:
-                        compra OC-1042, recepción de mercancía o inventario
-                        inicial.
-                    </p>
                     <InputError :message="form.errors.motivo" />
                 </div>
             </div>
@@ -396,8 +394,8 @@ function enviar() {
             <fieldset class="grid gap-2">
                 <legend class="text-sm font-medium">Activos a ingresar</legend>
                 <p class="text-muted-foreground text-xs">
-                    Sólo activos por cantidad. Los serializados (laptops,
-                    teléfonos) se registran unidad por unidad en otra pantalla.
+                    Las laptops, teléfonos y demás unidades con código se
+                    agregan desde su activo.
                 </p>
 
                 <div

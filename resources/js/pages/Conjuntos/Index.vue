@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Boxes, Package, Plus, Search, X } from '@lucide/vue';
+import { Boxes, Plus, Search, X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import BotonEditar from '@/components/sistema/BotonEditar.vue';
 import BotonEliminar from '@/components/sistema/BotonEliminar.vue';
@@ -11,6 +11,7 @@ import EncabezadoPagina from '@/components/sistema/EncabezadoPagina.vue';
 import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import FranjaColor from '@/components/sistema/visual/FranjaColor.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,6 +24,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { COLOR, colorDe } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada } from '@/types/sistema';
 
 type Conjunto = {
@@ -159,10 +161,7 @@ const vista = useVistaPreferida('conjuntos');
     <Head title="Conjuntos" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Conjuntos"
-            descripcion="Agrupaciones de activos que se entregan juntos (un uniforme completo, un kit de cómputo…). No tienen existencia propia: su disponibilidad se calcula desde el stock real de cada componente."
-        >
+        <EncabezadoPagina titulo="Conjuntos">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/conjuntos/exportar"
@@ -231,11 +230,13 @@ const vista = useVistaPreferida('conjuntos');
 
         <EstadoVacio
             v-if="!conjuntos.length"
-            titulo="No hay conjuntos para mostrar"
+            :titulo="hayFiltros ? 'Sin resultados' : 'Aún no hay conjuntos'"
+            :icono="Boxes"
+            :color="COLOR.terracota"
             :descripcion="
                 hayFiltros
                     ? 'Ningún conjunto coincide con la búsqueda o los filtros aplicados.'
-                    : 'Crea el primer conjunto para agrupar activos que se entregan juntos.'
+                    : undefined
             "
         >
             <template v-if="permisos.crear && !hayFiltros" #acciones>
@@ -255,46 +256,37 @@ const vista = useVistaPreferida('conjuntos');
                 role="button"
                 tabindex="0"
                 :aria-label="`Ver detalle de ${c.nombre}`"
-                class="group focus-visible:ring-ring hover:border-primary/20 flex cursor-pointer flex-col gap-3 rounded-xl border p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                class="focus-visible:ring-ring hover:border-primary/40 flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border transition-colors focus-visible:ring-2 focus-visible:outline-none"
                 @click="router.visit(`/conjuntos/${c.id}`)"
                 @keydown.enter="router.visit(`/conjuntos/${c.id}`)"
             >
-                <div class="flex items-start justify-between gap-2">
-                    <div class="flex min-w-0 items-center gap-2.5">
-                        <span
-                            class="bg-muted/60 flex size-11 shrink-0 items-center justify-center rounded-lg border"
-                        >
-                            <Package class="text-muted-foreground size-5" />
-                        </span>
-                        <div class="min-w-0">
-                            <p class="truncate font-medium">{{ c.nombre }}</p>
-                            <p
-                                class="text-muted-foreground truncate font-mono text-xs"
-                            >
-                                {{ c.codigo ?? '—' }}
-                            </p>
-                        </div>
-                    </div>
-                    <Badge :variant="c.activo ? 'success' : 'secondary'">
-                        {{ c.activo ? 'Activo' : 'Eliminado' }}
-                    </Badge>
+                <FranjaColor :color="colorDe(c.nombre)" :icono="Boxes">
+                    <template v-if="!c.activo" #insignia>
+                        <Badge variant="secondary">Eliminado</Badge>
+                    </template>
+                </FranjaColor>
+                <div class="px-4 pt-3 pb-3">
+                    <p class="leading-tight font-semibold break-words">
+                        {{ c.nombre }}
+                    </p>
+                    <p class="text-muted-foreground text-xs">
+                        {{ c.empresa.nombre_comercial ?? '—' }}
+                    </p>
+                    <p class="mt-2 text-sm">
+                        <b class="text-lg leading-none">{{
+                            c.componentes_count
+                        }}</b>
+                        {{ c.componentes_count === 1 ? 'pieza' : 'piezas' }}
+                    </p>
+                    <p
+                        v-if="c.descripcion"
+                        class="text-muted-foreground mt-1 line-clamp-2 text-xs"
+                    >
+                        {{ c.descripcion }}
+                    </p>
                 </div>
 
-                <Badge variant="outline" class="w-fit gap-1">
-                    <Boxes class="size-3" /> {{ c.componentes_count }}
-                    {{
-                        c.componentes_count === 1 ? 'componente' : 'componentes'
-                    }}
-                </Badge>
-
-                <p
-                    v-if="c.descripcion"
-                    class="text-muted-foreground line-clamp-2 text-xs"
-                >
-                    {{ c.descripcion }}
-                </p>
-
-                <div class="mt-auto flex flex-wrap gap-2 pt-1">
+                <div class="mt-auto flex flex-wrap gap-2 px-4 pb-4">
                     <BotonEditar
                         v-if="permisos.editar"
                         :href="`/conjuntos/${c.id}/editar`"

@@ -22,10 +22,15 @@ import {
 } from '@lucide/vue';
 import type { Component } from 'vue';
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
+import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
 import DatePicker from '@/components/sistema/DatePicker.vue';
 import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import TarjetaKpi from '@/components/sistema/graficas/TarjetaKpi.vue';
+import CifraColor from '@/components/sistema/visual/CifraColor.vue';
+import FilaVisual from '@/components/sistema/visual/FilaVisual.vue';
+import Iniciales from '@/components/sistema/visual/Iniciales.vue';
+import ListaFilas from '@/components/sistema/visual/ListaFilas.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -40,6 +45,7 @@ import {
     puntosSerieTemporal,
     useGraficasDashboard,
 } from '@/composables/useGraficasDashboard';
+import { COLOR, estiloActivo } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada } from '@/types/sistema';
 
 type Opcion = { id: number; nombre: string };
@@ -425,13 +431,20 @@ function soloPresentes(
     );
 }
 
+const COLOR_PRINCIPAL: Record<string, string> = {
+    colaboradores: COLOR.azul,
+    existencias: COLOR.verde,
+    entregas: COLOR.morado,
+    'stock-bajo': COLOR.rojo,
+};
+
 const tarjetasPrincipales = computed(() => {
     const k = props.resumen.kpis;
 
     return soloPresentes([
         {
             clave: 'colaboradores',
-            titulo: 'Colaboradores activos',
+            titulo: 'colaboradores',
             valor: k.colaboradores_activos,
             icono: Users,
             href: hrefColaboradoresActivos.value,
@@ -440,7 +453,7 @@ const tarjetasPrincipales = computed(() => {
         },
         {
             clave: 'existencias',
-            titulo: 'Existencias disponibles',
+            titulo: 'piezas en almacén',
             valor: k.existencias_disponibles,
             icono: Boxes,
             href: hrefExistenciasDisponibles.value,
@@ -450,7 +463,7 @@ const tarjetasPrincipales = computed(() => {
         },
         {
             clave: 'entregas',
-            titulo: 'Entregas del periodo',
+            titulo: 'entregas en estas fechas',
             valor: k.entregas_periodo,
             icono: ClipboardList,
             href: hrefEntregasPeriodo.value,
@@ -459,7 +472,7 @@ const tarjetasPrincipales = computed(() => {
         },
         {
             clave: 'stock-bajo',
-            titulo: 'Activos con stock bajo',
+            titulo: 'tallas por surtir',
             valor: k.activos_stock_bajo,
             icono: AlertTriangle,
             href: hrefStockBajo.value,
@@ -813,50 +826,6 @@ type SeveridadStock = {
     porcentaje: number;
 };
 
-function severidadStock(cantidad: number, minimo: number): SeveridadStock {
-    const base = Math.max(1, minimo);
-    const ratio = cantidad / base;
-    const porcentaje = Math.min(100, Math.max(0, ratio * 100));
-
-    if (cantidad <= 0) {
-        return {
-            variante: 'destructive',
-            etiqueta: 'Sin existencias',
-            colorBarra: 'bg-destructive',
-            porcentaje,
-        };
-    }
-    if (ratio <= 0.34) {
-        return {
-            variante: 'destructive',
-            etiqueta: 'Stock crítico',
-            colorBarra: 'bg-destructive',
-            porcentaje,
-        };
-    }
-    if (ratio <= 0.7) {
-        return {
-            variante: 'warning',
-            etiqueta: 'Stock bajo',
-            colorBarra: 'bg-warning',
-            porcentaje,
-        };
-    }
-    return {
-        variante: 'warning',
-        etiqueta: 'Cerca del mínimo',
-        colorBarra: 'bg-warning/60',
-        porcentaje,
-    };
-}
-
-const stockBajoConSeveridad = computed(() =>
-    (props.resumen.stock_bajo_detalle ?? []).map((s) => ({
-        ...s,
-        severidad: severidadStock(s.cantidad, s.minimo),
-    })),
-);
-
 const stockPorCategoria = computed(
     () => props.resumen.series.stock_por_categoria ?? [],
 );
@@ -1050,17 +1019,157 @@ function claseGrafica(clave: ClaveGrafica): string {
                 :class="COLUMNAS_PRINCIPALES[tarjetasPrincipales.length]"
                 data-tour="kpis-dashboard"
             >
-                <TarjetaKpi
+                <Link
                     v-for="t in tarjetasPrincipales"
                     :key="t.clave"
-                    :titulo="t.titulo"
-                    :valor="t.valor"
-                    :icono="t.icono"
                     :href="t.href"
-                    :tono-clase="t.tonoClase"
-                    :descripcion="t.descripcion"
-                    :ayuda="t.ayuda"
-                />
+                    class="focus-visible:ring-ring rounded-xl transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:outline-none"
+                >
+                    <CifraColor
+                        :icono="t.icono"
+                        :color="COLOR_PRINCIPAL[t.clave] ?? COLOR.neutro"
+                        :valor="t.valor"
+                        :etiqueta="t.titulo"
+                        class="h-full"
+                    />
+                </Link>
+            </div>
+
+            <div
+                v-if="resumen.entregas_recientes || resumen.stock_bajo_detalle"
+                class="grid min-w-0 items-start gap-4"
+                :class="
+                    resumen.entregas_recientes && resumen.stock_bajo_detalle
+                        ? 'lg:grid-cols-2'
+                        : ''
+                "
+            >
+                <section
+                    v-if="resumen.stock_bajo_detalle"
+                    data-tour="existencias-bajas-dashboard"
+                    class="min-w-0"
+                    aria-labelledby="titulo-surtir"
+                >
+                    <div class="mb-2 flex min-h-8 items-center justify-between">
+                        <h2 id="titulo-surtir" class="font-semibold">
+                            Hay que surtir
+                        </h2>
+                        <Link
+                            v-if="resumen.stock_bajo_detalle.length"
+                            :href="hrefStockBajo"
+                            class="focus-visible:ring-ring rounded text-sm underline underline-offset-4"
+                            >Ver existencias</Link
+                        >
+                    </div>
+                    <EstadoVacio
+                        v-if="!resumen.stock_bajo_detalle.length"
+                        titulo="Nada por surtir"
+                        :icono="CheckCircle2"
+                        :color="COLOR.verde"
+                        class="py-8"
+                    />
+                    <ListaFilas v-else>
+                        <FilaVisual
+                            v-for="(x, i) in resumen.stock_bajo_detalle"
+                            :key="i"
+                            :titulo="
+                                [x.activo, x.talla].filter(Boolean).join(' ')
+                            "
+                            :detalle="
+                                [x.almacen, !filtros.empresa_id && x.empresa]
+                                    .filter(Boolean)
+                                    .join(', ')
+                            "
+                        >
+                            <template #inicio>
+                                <FichaIcono
+                                    :icono="estiloActivo(x.activo).icono"
+                                    :color="estiloActivo(x.activo).color"
+                                />
+                            </template>
+                            <template #datos>
+                                <span
+                                    class="vs-texto font-semibold"
+                                    :style="{
+                                        '--color':
+                                            x.cantidad > 0
+                                                ? COLOR.ambar
+                                                : COLOR.rojo,
+                                    }"
+                                    >{{
+                                        x.cantidad > 0
+                                            ? `Quedan ${formatoNumero(x.cantidad)}`
+                                            : 'Agotado'
+                                    }}</span
+                                >
+                                <span class="text-xs"
+                                    >Mínimo {{ formatoNumero(x.minimo) }}</span
+                                >
+                            </template>
+                        </FilaVisual>
+                    </ListaFilas>
+                </section>
+
+                <section
+                    v-if="resumen.entregas_recientes"
+                    data-tour="entregas-recientes-dashboard"
+                    class="min-w-0"
+                    aria-labelledby="titulo-ultimas-entregas"
+                >
+                    <h2
+                        id="titulo-ultimas-entregas"
+                        class="mb-2 flex min-h-8 items-center font-semibold"
+                    >
+                        Últimas entregas
+                    </h2>
+                    <EstadoVacio
+                        v-if="!resumen.entregas_recientes.length"
+                        titulo="Sin entregas recientes"
+                        :icono="ClipboardList"
+                        :color="COLOR.morado"
+                        class="py-8"
+                    />
+                    <ListaFilas v-else>
+                        <li v-for="e in resumen.entregas_recientes" :key="e.id">
+                            <Link
+                                :href="`/entregas/${e.id}`"
+                                class="hover:bg-muted/40 focus-visible:ring-ring flex items-center gap-3 px-4 py-2.5 text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                            >
+                                <Iniciales :nombre="e.colaborador" />
+                                <span class="min-w-0 flex-1">
+                                    <span
+                                        class="block leading-snug font-semibold break-words"
+                                        >{{ e.colaborador }}</span
+                                    >
+                                    <span
+                                        class="text-muted-foreground block text-xs break-words"
+                                        >{{
+                                            [
+                                                e.sucursal,
+                                                !filtros.empresa_id &&
+                                                    e.empresa,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(', ')
+                                        }}</span
+                                    >
+                                    <span
+                                        class="text-muted-foreground block text-xs"
+                                        >{{ e.folio }},
+                                        {{
+                                            formatoFechaCorta(e.fecha_entrega)
+                                        }}</span
+                                    >
+                                </span>
+                                <Badge
+                                    :variant="varianteEstadoEntrega(e.estado)"
+                                    class="shrink-0 font-normal"
+                                    >{{ e.estado_etiqueta }}</Badge
+                                >
+                            </Link>
+                        </li>
+                    </ListaFilas>
+                </section>
             </div>
 
             <section
@@ -1282,212 +1391,6 @@ function claseGrafica(clave: ClaveGrafica): string {
                             v-else
                             class="bg-muted/50 h-[260px] rounded-lg motion-safe:animate-pulse"
                         />
-                    </CardContent>
-                </Card>
-            </div>
-
-            <div
-                v-if="resumen.entregas_recientes || resumen.stock_bajo_detalle"
-                class="grid min-w-0 gap-4"
-                :class="
-                    resumen.entregas_recientes && resumen.stock_bajo_detalle
-                        ? 'lg:grid-cols-2'
-                        : ''
-                "
-            >
-                <Card
-                    v-if="resumen.entregas_recientes"
-                    data-tour="entregas-recientes-dashboard"
-                    class="min-w-0"
-                >
-                    <CardHeader
-                        class="flex flex-row items-start justify-between gap-2"
-                    >
-                        <div class="min-w-0">
-                            <CardTitle class="text-base"
-                                >Entregas recientes</CardTitle
-                            >
-                            <CardDescription
-                                >Últimos movimientos de entrega</CardDescription
-                            >
-                        </div>
-                        <Badge
-                            v-if="resumen.entregas_recientes.length"
-                            variant="secondary"
-                            class="shrink-0 font-normal"
-                            >{{ resumen.entregas_recientes.length }}
-                            {{
-                                resumen.entregas_recientes.length === 1
-                                    ? 'entrega'
-                                    : 'entregas'
-                            }}</Badge
-                        >
-                    </CardHeader>
-                    <CardContent class="space-y-1">
-                        <EstadoVacio
-                            v-if="!resumen.entregas_recientes.length"
-                            titulo="Sin entregas recientes"
-                            descripcion="No hubo entregas recientes para los filtros seleccionados."
-                            class="py-6"
-                        />
-                        <Link
-                            v-for="e in resumen.entregas_recientes"
-                            :key="e.id"
-                            :href="`/entregas/${e.id}`"
-                            class="hover:bg-muted/30 hover:border-primary/15 flex items-start gap-3 rounded-lg border border-transparent px-3 py-2.5 transition-colors duration-150 hover:shadow-sm"
-                        >
-                            <span
-                                class="bg-muted text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-full"
-                            >
-                                <ClipboardList class="size-4" />
-                            </span>
-                            <span class="min-w-0 flex-1 space-y-0.5">
-                                <span
-                                    class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"
-                                >
-                                    <span
-                                        class="min-w-0 truncate text-sm font-medium"
-                                        >{{ e.folio }}</span
-                                    >
-                                    <Badge
-                                        :variant="
-                                            varianteEstadoEntrega(e.estado)
-                                        "
-                                        class="shrink-0 font-normal"
-                                        >{{ e.estado_etiqueta }}</Badge
-                                    >
-                                </span>
-                                <span
-                                    class="text-muted-foreground block truncate text-xs"
-                                    >{{ e.colaborador }}</span
-                                >
-                                <span
-                                    class="text-muted-foreground block truncate text-xs"
-                                >
-                                    {{ e.sucursal }}
-                                    <template
-                                        v-if="!filtros.empresa_id && e.empresa"
-                                    >
-                                        · {{ e.empresa }}</template
-                                    >
-                                    · {{ formatoFechaCorta(e.fecha_entrega) }}
-                                </span>
-                            </span>
-                        </Link>
-                    </CardContent>
-                </Card>
-
-                <Card
-                    v-if="resumen.stock_bajo_detalle"
-                    data-tour="existencias-bajas-dashboard"
-                    class="min-w-0"
-                >
-                    <CardHeader
-                        class="flex flex-row items-start justify-between gap-2"
-                    >
-                        <div class="min-w-0">
-                            <CardTitle class="text-base"
-                                >Existencias bajas</CardTitle
-                            >
-                            <CardDescription
-                                >Activos que requieren
-                                reposición</CardDescription
-                            >
-                        </div>
-                        <Link
-                            v-if="stockBajoConSeveridad.length"
-                            :href="hrefStockBajo"
-                            class="focus-visible:ring-ring shrink-0 rounded"
-                        >
-                            <Badge
-                                variant="secondary"
-                                class="hover:bg-secondary/70 cursor-pointer font-normal transition-colors"
-                                >{{ stockBajoConSeveridad.length }} con stock
-                                bajo</Badge
-                            >
-                        </Link>
-                    </CardHeader>
-                    <CardContent class="space-y-1">
-                        <EstadoVacio
-                            v-if="!stockBajoConSeveridad.length"
-                            titulo="Todo el inventario está por encima de sus mínimos"
-                            descripcion="Ningún activo requiere reposición en este alcance."
-                            class="py-6"
-                        >
-                            <template #icono>
-                                <CheckCircle2 class="text-success size-6" />
-                            </template>
-                        </EstadoVacio>
-                        <div
-                            v-for="(s, i) in stockBajoConSeveridad"
-                            :key="i"
-                            class="hover:bg-muted/30 hover:border-primary/15 flex flex-col gap-2 rounded-lg border border-transparent px-3 py-2.5 transition-colors duration-150 hover:shadow-sm"
-                        >
-                            <div class="flex items-start gap-3">
-                                <span
-                                    class="flex size-9 shrink-0 items-center justify-center rounded-full"
-                                    :class="
-                                        s.severidad.variante === 'destructive'
-                                            ? 'bg-destructive/10 text-destructive'
-                                            : 'bg-warning/10 text-warning'
-                                    "
-                                >
-                                    <AlertTriangle class="size-4" />
-                                </span>
-                                <div class="min-w-0 flex-1 space-y-0.5">
-                                    <span
-                                        class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"
-                                    >
-                                        <span
-                                            class="min-w-0 truncate text-sm font-medium"
-                                            >{{ s.activo }}</span
-                                        >
-                                        <span
-                                            class="shrink-0 text-sm font-medium tabular-nums"
-                                            >{{ formatoNumero(s.cantidad) }}/{{
-                                                formatoNumero(s.minimo)
-                                            }}</span
-                                        >
-                                    </span>
-                                    <p
-                                        v-if="s.talla"
-                                        class="text-muted-foreground truncate text-xs"
-                                    >
-                                        Variante {{ s.talla }}
-                                    </p>
-                                    <p
-                                        class="text-muted-foreground truncate text-xs"
-                                    >
-                                        {{ s.almacen }}
-                                        <template
-                                            v-if="
-                                                !filtros.empresa_id && s.empresa
-                                            "
-                                        >
-                                            · {{ s.empresa }}</template
-                                        >
-                                    </p>
-                                </div>
-                            </div>
-                            <div class="min-w-0 space-y-1 pl-12">
-                                <div
-                                    class="bg-muted h-1.5 w-full overflow-hidden rounded-full"
-                                >
-                                    <div
-                                        class="h-full rounded-full transition-all"
-                                        :class="s.severidad.colorBarra"
-                                        :style="{
-                                            width: `${s.severidad.porcentaje}%`,
-                                        }"
-                                    />
-                                </div>
-                                <Badge
-                                    :variant="s.severidad.variante"
-                                    class="font-normal"
-                                    >{{ s.severidad.etiqueta }}</Badge
-                                >
-                            </div>
-                        </div>
                     </CardContent>
                 </Card>
             </div>

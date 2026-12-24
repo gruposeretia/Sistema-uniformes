@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { Plus, Trash2 } from '@lucide/vue';
+import { Package, Plus, Trash2 } from '@lucide/vue';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
 import AyudaTooltip from '@/components/sistema/AyudaTooltip.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
 import EncabezadoPagina from '@/components/sistema/EncabezadoPagina.vue';
@@ -10,6 +11,7 @@ import SelectSimple from '@/components/sistema/SelectSimple.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { estiloActivo } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada } from '@/types/sistema';
 
 type OpcionActivo = {
@@ -272,6 +274,15 @@ function enviar(): void {
         form.post('/conjuntos');
     }
 }
+
+/** Las piezas ya elegidas, dibujadas conforme se arma el conjunto. */
+const piezas = computed(() =>
+    filasUI.flatMap(({ activoSel }) =>
+        activoSel
+            ? [{ nombre: activoSel.nombre, ...estiloActivo(activoSel.nombre) }]
+            : [],
+    ),
+);
 </script>
 
 <template>
@@ -280,7 +291,6 @@ function enviar(): void {
     <div class="flex w-full flex-col gap-6 p-4">
         <EncabezadoPagina
             :titulo="esEdicion ? 'Editar conjunto' : 'Nuevo conjunto'"
-            descripcion="Un conjunto agrupa activos que se entregan juntos (un uniforme completo, un kit de cómputo…). Sólo puede incluir activos de la misma empresa. No tiene existencia propia: su disponibilidad se calcula desde el stock real de cada componente."
         />
 
         <form class="grid gap-6 lg:grid-cols-2" @submit.prevent="enviar">
@@ -329,13 +339,6 @@ function enviar(): void {
                             >Se generará automáticamente al guardar.</span
                         >
                     </div>
-                    <p class="text-muted-foreground text-xs">
-                        {{
-                            esEdicion
-                                ? 'Asignado al crear el conjunto; no se puede modificar.'
-                                : 'Selecciona la empresa para ver el código que se asignará al guardar.'
-                        }}
-                    </p>
                 </div>
 
                 <div class="grid gap-1.5">
@@ -370,6 +373,31 @@ function enviar(): void {
                     >
                         <Plus class="size-4" /> Agregar componente
                     </Button>
+                </div>
+                <div
+                    class="flex flex-wrap items-start justify-center gap-x-3 gap-y-2 text-center text-xs font-medium"
+                    aria-hidden="true"
+                >
+                    <template v-for="(pieza, i) in piezas" :key="i">
+                        <div class="w-20">
+                            <FichaIcono
+                                :icono="pieza.icono"
+                                :color="pieza.color"
+                                class="mx-auto mb-1"
+                                style="--lado: 3.6rem"
+                            />
+                            <span class="break-words">{{ pieza.nombre }}</span>
+                        </div>
+                        <Plus class="text-muted-foreground mt-5 size-4" />
+                    </template>
+                    <div class="text-muted-foreground w-20">
+                        <span
+                            class="mx-auto mb-1 flex size-[3.6rem] items-center justify-center rounded-2xl border-2 border-dashed"
+                        >
+                            <Package class="size-7" stroke-width="1.6" />
+                        </span>
+                        {{ piezas.length ? 'Otra pieza' : 'Primera pieza' }}
+                    </div>
                 </div>
                 <InputError :message="form.errors.componentes" />
 

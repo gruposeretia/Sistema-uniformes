@@ -1,18 +1,9 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import {
-    ArrowUpRight,
-    Building2,
-    FileSignature,
-    MapPin,
-    Plus,
-    Search,
-    X,
-} from '@lucide/vue';
+import { Plus, Search, X, FileText } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import type { ContratoEditable } from '@/components/contratos/FormularioContrato.vue';
 import FormularioContrato from '@/components/contratos/FormularioContrato.vue';
-import AyudaTooltip from '@/components/sistema/AyudaTooltip.vue';
 import BotonEditar from '@/components/sistema/BotonEditar.vue';
 import BotonEliminar from '@/components/sistema/BotonEliminar.vue';
 import BotonesExportar from '@/components/sistema/BotonesExportar.vue';
@@ -23,6 +14,7 @@ import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import Paginacion from '@/components/sistema/Paginacion.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import FranjaColor from '@/components/sistema/visual/FranjaColor.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -34,13 +26,8 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { COLOR, colorDe } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada, Paginado } from '@/types/sistema';
 
 type ContratoFila = ContratoEditable & {
@@ -216,10 +203,7 @@ function alternarEstado(c: ContratoFila): void {
     <Head title="Contratos" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Contratos"
-            descripcion="Contratos comerciales de cada empresa, de los que se derivan los servicios operativos donde trabaja el personal."
-        >
+        <EncabezadoPagina titulo="Contratos">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/contratos/exportar"
@@ -306,11 +290,17 @@ function alternarEstado(c: ContratoFila): void {
 
         <EstadoVacio
             v-if="!contratos.data.length"
-            titulo="No hay contratos para mostrar"
+            :icono="FileText"
+            :color="COLOR.azul"
+            :titulo="
+                hayFiltrosActivos
+                    ? 'No hay contratos para mostrar'
+                    : 'Aún no hay contratos'
+            "
             :descripcion="
                 hayFiltrosActivos
                     ? 'Ningún contrato coincide con la búsqueda o los filtros aplicados.'
-                    : 'No hay contratos registrados para esta empresa.'
+                    : undefined
             "
         >
             <template v-if="hayFiltrosActivos" #acciones>
@@ -325,128 +315,86 @@ function alternarEstado(c: ContratoFila): void {
             </template>
         </EstadoVacio>
 
-        <TooltipProvider v-else-if="vista === 'cards'" :delay-duration="150">
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <div
-                    v-for="c in contratos.data"
-                    :key="c.id"
-                    role="button"
-                    tabindex="0"
-                    :aria-label="`Ver detalles de ${c.nombre}`"
-                    class="group focus-visible:ring-ring hover:border-primary/20 flex min-w-0 cursor-pointer flex-col gap-3 rounded-xl border p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                    @click="verDetalle(c)"
-                    @keydown.enter="verDetalle(c)"
-                    @keydown.space.prevent="verDetalle(c)"
+        <div
+            v-else-if="vista === 'cards'"
+            class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        >
+            <div
+                v-for="c in contratos.data"
+                :key="c.id"
+                role="button"
+                tabindex="0"
+                :aria-label="`Ver detalles de ${c.nombre}`"
+                class="focus-visible:ring-ring hover:border-primary/40 flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                @click="verDetalle(c)"
+                @keydown.enter="verDetalle(c)"
+                @keydown.space.prevent="verDetalle(c)"
+            >
+                <FranjaColor
+                    :color="colorDe(c.empresa.nombre_comercial)"
+                    :icono="FileText"
                 >
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="flex min-w-0 items-center gap-2.5">
-                            <span
-                                class="bg-muted/60 flex size-9 shrink-0 items-center justify-center rounded-lg border"
-                            >
-                                <FileSignature
-                                    class="text-muted-foreground size-4"
-                                />
-                            </span>
-                            <div class="min-w-0">
-                                <p class="truncate font-medium">
-                                    {{ c.nombre }}
-                                </p>
-                                <p
-                                    class="text-muted-foreground flex items-center gap-1 font-mono text-xs"
-                                >
-                                    {{ c.codigo ?? '—' }}
-                                    <AyudaTooltip
-                                        texto="Identificador interno del contrato dentro de la empresa."
-                                        etiqueta="Ayuda sobre el código"
-                                    />
-                                </p>
-                            </div>
-                        </div>
-                        <Tooltip>
-                            <TooltipTrigger as-child>
-                                <Badge
-                                    :variant="
-                                        c.activo ? 'success' : 'secondary'
-                                    "
-                                >
-                                    {{ c.activo ? 'Activo' : 'Eliminado' }}
-                                </Badge>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                                {{
-                                    c.activo
-                                        ? 'Disponible para asignar servicios y entregas.'
-                                        : 'No disponible para nuevos servicios ni asignaciones; sus registros históricos se conservan.'
-                                }}
-                            </TooltipContent>
-                        </Tooltip>
-                    </div>
+                    <template v-if="!c.activo" #insignia>
+                        <Badge variant="secondary">Eliminado</Badge>
+                    </template>
+                </FranjaColor>
 
+                <div class="px-4 pt-3 pb-3 text-sm">
                     <p
-                        class="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs"
+                        class="text-base leading-tight font-semibold break-words"
                     >
-                        <Building2 class="size-3 shrink-0" />
-                        <span class="truncate">{{
-                            c.empresa.nombre_comercial
-                        }}</span>
+                        {{ c.nombre }}
                     </p>
-
-                    <p
-                        v-if="c.descripcion"
-                        class="text-muted-foreground line-clamp-2 text-sm"
-                    >
-                        {{ c.descripcion }}
+                    <p class="text-muted-foreground mt-0.5 text-xs break-words">
+                        {{ c.empresa.nombre_comercial }}
                     </p>
-
-                    <div
-                        role="button"
-                        tabindex="0"
+                    <button
+                        type="button"
                         :aria-label="`Ver servicios del contrato ${c.nombre}`"
-                        class="bg-muted/40 hover:bg-muted/70 hover:border-primary/20 focus-visible:ring-ring w-fit rounded-lg border border-transparent px-3 py-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                        class="focus-visible:ring-ring mt-1.5 flex min-h-8 cursor-pointer flex-wrap items-baseline gap-x-1.5 rounded text-left underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
                         @click.stop="irAServicios(c)"
-                        @keydown.enter.stop="irAServicios(c)"
-                        @keydown.space.stop.prevent="irAServicios(c)"
+                        @keydown.enter.stop
+                        @keydown.space.stop
                     >
-                        <p
-                            class="text-muted-foreground flex items-center gap-1 text-xs"
+                        <b class="text-lg">{{ c.servicios_activos }}</b>
+                        {{
+                            c.servicios_activos === 1 ? 'servicio' : 'servicios'
+                        }}
+                        <span
+                            v-if="c.servicios_total > c.servicios_activos"
+                            class="text-muted-foreground text-xs"
                         >
-                            <MapPin class="size-3" /> Servicios activos
-                            <ArrowUpRight
-                                class="text-muted-foreground/70 ml-auto size-3.5"
-                            />
-                        </p>
-                        <p class="text-lg font-semibold">
-                            {{ c.servicios_activos }}
-                            <span
-                                class="text-muted-foreground text-sm font-normal"
-                            >
-                                / {{ c.servicios_total }}
-                            </span>
-                        </p>
-                    </div>
+                            y {{ c.servicios_total - c.servicios_activos }}
+                            {{
+                                c.servicios_total - c.servicios_activos === 1
+                                    ? 'inactivo'
+                                    : 'inactivos'
+                            }}
+                        </span>
+                    </button>
+                </div>
 
-                    <div class="mt-auto flex flex-wrap gap-2 pt-1">
-                        <BotonVer @click.stop="verDetalle(c)" />
-                        <BotonEditar
-                            v-if="permisos.editar"
-                            @click.stop="editar(c)"
-                        />
-                        <BotonEliminar
-                            v-if="permisos.administrar && c.activo"
-                            @click.stop="alternarEstado(c)"
-                        />
-                        <Button
-                            v-else-if="permisos.administrar"
-                            variant="outline"
-                            size="sm"
-                            @click.stop="alternarEstado(c)"
-                        >
-                            Restaurar
-                        </Button>
-                    </div>
+                <div class="mt-auto flex flex-wrap gap-2 px-4 pb-4">
+                    <BotonVer @click.stop="verDetalle(c)" />
+                    <BotonEditar
+                        v-if="permisos.editar"
+                        @click.stop="editar(c)"
+                    />
+                    <BotonEliminar
+                        v-if="permisos.administrar && c.activo"
+                        @click.stop="alternarEstado(c)"
+                    />
+                    <Button
+                        v-else-if="permisos.administrar"
+                        variant="outline"
+                        size="sm"
+                        @click.stop="alternarEstado(c)"
+                    >
+                        Restaurar
+                    </Button>
                 </div>
             </div>
-        </TooltipProvider>
+        </div>
 
         <div v-else class="overflow-x-auto rounded-xl border">
             <table class="w-full min-w-[640px] text-sm">

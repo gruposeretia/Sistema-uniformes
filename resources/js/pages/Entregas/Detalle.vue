@@ -1,12 +1,26 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { Download, FileSignature, PenLine, Undo2 } from '@lucide/vue';
+import {
+    ArrowRight,
+    Download,
+    FileSignature,
+    PenLine,
+    Undo2,
+    Warehouse,
+} from '@lucide/vue';
+import { computed } from 'vue';
+import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
 import EncabezadoPagina from '@/components/sistema/EncabezadoPagina.vue';
+import FilaVisual from '@/components/sistema/visual/FilaVisual.vue';
+import FranjaColor from '@/components/sistema/visual/FranjaColor.vue';
+import Iniciales from '@/components/sistema/visual/Iniciales.vue';
+import ListaFilas from '@/components/sistema/visual/ListaFilas.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { varianteBadgeEstadoEntrega } from '@/lib/estadoEntrega';
-import { fechaHora, fechaNegocio } from '@/lib/fecha';
+import { COLOR, estiloActivo } from '@/lib/estilosPerfil';
+import { fechaHora } from '@/lib/fecha';
 import { varianteBadgeFinalidad } from '@/lib/finalidadCustodia';
 import { claseEstadoVisibleUnidad } from '@/lib/estadoVisibleUnidad';
 
@@ -99,16 +113,44 @@ const pendiente = props.entrega.estado === 'pendiente_firma';
 const itemsConTrazabilidad = props.entrega.items.filter(
     (it) => it.recibido_de !== null || it.redistribuido_a.length > 0,
 );
+
+// Mediodía UTC: el mismo día en la zona del sistema (la fecha es "Y-m-d").
+const diaEntrega = computed(() =>
+    fechaHora(`${props.entrega.fecha_entrega}T12:00:00Z`, {
+        dateStyle: 'full',
+        timeStyle: undefined,
+    }),
+);
+
+/** Lo secundario de la entrega, sin campos vacíos. */
+const datos = computed(() =>
+    [
+        [
+            'Servicio al entregar',
+            props.entrega.servicio
+                ? `${props.entrega.servicio.contrato} — ${props.entrega.servicio.nombre}`
+                : 'Servicio no registrado',
+        ],
+        ['Empresa', props.entrega.empresa],
+        ['Acuse', props.acuse?.folio],
+        [
+            'Firma de quien recibe',
+            !props.acuse
+                ? null
+                : props.acuse.firma_archivo
+                  ? `Archivo subido a distancia (${props.acuse.firma_archivo.es_pdf ? 'PDF' : 'imagen'}: ${props.acuse.firma_archivo.nombre})`
+                  : 'Dibujada en el dispositivo',
+        ],
+        ['Notas', props.entrega.notas],
+    ].filter((d): d is [string, string] => !!d[1]),
+);
 </script>
 
 <template>
     <Head :title="`Entrega ${entrega.folio}`" />
 
     <div class="flex w-full flex-col gap-6 p-4">
-        <EncabezadoPagina
-            :titulo="`Entrega ${entrega.folio}`"
-            :descripcion="`${entrega.colaborador?.nombre_completo} · ${entrega.sucursal}`"
-        >
+        <EncabezadoPagina :titulo="`Entrega ${entrega.folio}`">
             <template #acciones>
                 <Badge :variant="varianteBadgeEstadoEntrega(entrega.estado)">{{
                     entrega.estado_etiqueta
@@ -156,157 +198,160 @@ const itemsConTrazabilidad = props.entrega.items.filter(
             </Button>
         </div>
 
-        <Card>
-            <CardHeader>
-                <CardTitle class="text-base">Datos de la entrega</CardTitle>
-            </CardHeader>
-            <CardContent class="grid gap-2 text-sm sm:grid-cols-2">
-                <p>
-                    <span class="text-muted-foreground">Colaborador:</span>
-                    {{ entrega.colaborador?.nombre_completo }} ({{
-                        entrega.colaborador?.numero_empleado
-                    }})
-                </p>
-                <p>
-                    <span class="text-muted-foreground">Sucursal:</span>
-                    {{ entrega.sucursal }}
-                </p>
-                <p>
-                    <span class="text-muted-foreground">Responsable:</span>
-                    {{ entrega.encargado }}
-                </p>
-                <p v-if="entrega.origen_custodia">
-                    <span class="text-muted-foreground">Origen:</span>
-                    Redistribución desde la custodia de
-                    {{ entrega.origen_custodia.nombre_completo }} ({{
-                        entrega.origen_custodia.numero_empleado
-                    }})
-                </p>
-                <p v-else>
-                    <span class="text-muted-foreground"
-                        >Almacén de origen:</span
+        <section class="rounded-xl border" aria-label="Datos de la entrega">
+            <div
+                class="flex flex-col gap-4 p-4 text-sm md:flex-row md:items-center md:justify-between"
+            >
+                <div class="flex min-w-0 items-center gap-3">
+                    <Iniciales
+                        v-if="entrega.origen_custodia"
+                        :nombre="entrega.origen_custodia.nombre_completo"
+                        :lado="3.5"
+                    />
+                    <FichaIcono
+                        v-else
+                        :icono="Warehouse"
+                        :color="COLOR.ambar"
+                        style="--lado: 3.5rem"
+                    />
+                    <div class="min-w-0">
+                        <p class="font-semibold break-words">
+                            {{
+                                entrega.origen_custodia
+                                    ? entrega.origen_custodia.nombre_completo
+                                    : (entrega.almacen ?? 'Sin almacén')
+                            }}
+                        </p>
+                        <p
+                            v-if="entrega.origen_custodia"
+                            class="text-muted-foreground text-xs"
+                        >
+                            Salió de su custodia, N.º
+                            {{ entrega.origen_custodia.numero_empleado }}
+                        </p>
+                        <p class="text-muted-foreground text-xs break-words">
+                            Entregó {{ entrega.encargado }}
+                        </p>
+                    </div>
+                </div>
+                <ArrowRight
+                    class="text-muted-foreground ml-4 size-6 shrink-0 rotate-90 md:ml-0 md:rotate-0"
+                    aria-hidden="true"
+                />
+                <div class="flex min-w-0 items-center gap-3">
+                    <Iniciales
+                        :nombre="entrega.colaborador?.nombre_completo"
+                        :lado="3.5"
+                    />
+                    <div class="min-w-0">
+                        <p class="font-semibold break-words">
+                            {{
+                                entrega.colaborador?.nombre_completo ??
+                                'Sin colaborador'
+                            }}
+                        </p>
+                        <p class="text-muted-foreground text-xs break-words">
+                            {{ entrega.sucursal
+                            }}<template v-if="entrega.colaborador"
+                                >, N.º
+                                {{
+                                    entrega.colaborador.numero_empleado
+                                }}</template
+                            >
+                        </p>
+                    </div>
+                </div>
+                <div class="min-w-0 md:text-right">
+                    <p class="font-semibold first-letter:uppercase">
+                        {{ diaEntrega }}
+                    </p>
+                    <p v-if="acuse" class="text-muted-foreground text-xs">
+                        Firmada {{ fechaHora(acuse.firmado_en) }}
+                    </p>
+                    <p
+                        v-else-if="pendiente"
+                        class="text-xs font-medium text-amber-700 dark:text-amber-400"
                     >
-                    {{ entrega.almacen }}
-                </p>
-                <p>
-                    <span class="text-muted-foreground"
-                        >Servicio (al momento de la entrega):</span
-                    >
-                    <template v-if="entrega.servicio">
-                        {{ entrega.servicio.contrato }} —
-                        {{ entrega.servicio.nombre }}
-                    </template>
-                    <span v-else class="text-muted-foreground italic"
-                        >Servicio no registrado</span
-                    >
-                </p>
-                <p>
-                    <span class="text-muted-foreground">Fecha de entrega:</span>
-                    {{ fechaNegocio(entrega.fecha_entrega) }}
-                </p>
-                <p v-if="acuse">
-                    <span class="text-muted-foreground"
-                        >Fecha y hora de firma:</span
-                    >
-                    {{ fechaHora(acuse.firmado_en) }}
-                </p>
-                <p v-if="acuse">
-                    <span class="text-muted-foreground">Acuse:</span>
-                    {{ acuse.folio }}
-                </p>
-                <p v-if="acuse">
-                    <span class="text-muted-foreground"
-                        >Firma de quien recibe:</span
-                    >
-                    <template v-if="acuse.firma_archivo">
-                        archivo subido a distancia ({{
-                            acuse.firma_archivo.es_pdf ? 'PDF' : 'imagen'
-                        }}: {{ acuse.firma_archivo.nombre }})
-                    </template>
-                    <template v-else>dibujada en el dispositivo</template>
-                </p>
-                <p v-if="entrega.notas" class="sm:col-span-2">
-                    <span class="text-muted-foreground">Notas:</span>
-                    {{ entrega.notas }}
-                </p>
-            </CardContent>
-        </Card>
+                        Falta la firma
+                    </p>
+                </div>
+            </div>
+            <dl
+                class="grid gap-x-6 gap-y-2 border-t px-4 py-3 text-sm sm:grid-cols-2 lg:grid-cols-4"
+            >
+                <div v-for="[nombre, valor] in datos" :key="nombre">
+                    <dt class="text-muted-foreground text-xs">{{ nombre }}</dt>
+                    <dd class="break-words whitespace-pre-line">{{ valor }}</dd>
+                </div>
+            </dl>
+        </section>
 
-        <Card>
-            <CardHeader>
-                <CardTitle class="text-base">Activos</CardTitle>
-            </CardHeader>
-            <CardContent>
-                <!-- Móvil: cards apiladas, nunca tabla con scroll horizontal. -->
-                <ul class="flex flex-col gap-3 md:hidden">
-                    <li
-                        v-for="(it, i) in entrega.items"
-                        :key="i"
-                        class="rounded-lg border p-3 text-sm"
-                    >
-                        <div class="flex items-start justify-between gap-2">
-                            <p class="min-w-0 font-medium break-words">
-                                {{ it.activo }}
-                            </p>
-                            <p class="text-muted-foreground shrink-0 text-xs">
-                                Cantidad
-                                <span class="text-foreground font-semibold">{{
-                                    it.cantidad
-                                }}</span>
+        <section class="flex flex-col gap-3" aria-labelledby="que-se-llevo">
+            <h2 id="que-se-llevo" class="text-base font-semibold">
+                Qué se llevó
+            </h2>
+            <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <li
+                    v-for="(it, i) in entrega.items"
+                    :key="i"
+                    class="flex min-w-0 flex-col overflow-hidden rounded-xl border text-sm"
+                >
+                    <FranjaColor
+                        :color="estiloActivo(it.activo).color"
+                        :icono="estiloActivo(it.activo).icono"
+                    />
+                    <div class="flex flex-1 flex-col gap-2 px-4 py-3">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="font-semibold break-words">
+                                    {{ it.activo }}
+                                </p>
+                                <p
+                                    v-if="it.unidad_codigo"
+                                    class="font-mono text-xs break-all"
+                                >
+                                    {{ it.unidad_codigo }}
+                                </p>
+                                <p
+                                    v-else-if="it.talla"
+                                    class="text-muted-foreground text-xs"
+                                >
+                                    Talla {{ it.talla }}
+                                </p>
+                                <p
+                                    v-if="it.conjunto"
+                                    class="text-muted-foreground text-xs break-words"
+                                >
+                                    Conjunto {{ it.conjunto }}
+                                </p>
+                            </div>
+                            <p class="text-xl font-bold tabular-nums">
+                                <span class="sr-only">Cantidad</span>
+                                {{ it.cantidad }}
                             </p>
                         </div>
-                        <dl class="mt-2 grid gap-1.5 text-xs">
-                            <div
-                                v-if="it.unidad_codigo"
-                                class="flex items-center gap-1.5"
+                        <div class="mt-auto flex flex-wrap gap-1.5">
+                            <Badge
+                                v-if="it.unidad_estado_visible"
+                                variant="outline"
+                                class="text-xs"
+                                :class="
+                                    claseEstadoVisibleUnidad(
+                                        it.unidad_estado_visible,
+                                    )
+                                "
                             >
-                                <dt class="text-muted-foreground">Unidad:</dt>
-                                <dd class="flex items-center gap-1.5">
-                                    <span class="font-mono">{{
-                                        it.unidad_codigo
-                                    }}</span>
-                                    <Badge
-                                        v-if="it.unidad_estado_visible"
-                                        variant="outline"
-                                        class="text-xs"
-                                        :class="
-                                            claseEstadoVisibleUnidad(
-                                                it.unidad_estado_visible,
-                                            )
-                                        "
-                                    >
-                                        {{ it.unidad_estado_visible_etiqueta }}
-                                    </Badge>
-                                </dd>
-                            </div>
-                            <div v-else-if="it.talla" class="flex gap-1.5">
-                                <dt class="text-muted-foreground">
-                                    Talla / variante:
-                                </dt>
-                                <dd>{{ it.talla }}</dd>
-                            </div>
-                            <div class="flex gap-1.5">
-                                <dt class="text-muted-foreground">Conjunto:</dt>
-                                <dd>{{ it.conjunto ?? '—' }}</dd>
-                            </div>
-                            <div class="flex items-center gap-1.5">
-                                <dt class="text-muted-foreground">
-                                    Finalidad:
-                                </dt>
-                                <dd>
-                                    <Badge
-                                        :variant="
-                                            varianteBadgeFinalidad(it.finalidad)
-                                        "
-                                        class="text-xs"
-                                        >{{ it.finalidad_etiqueta }}</Badge
-                                    >
-                                </dd>
-                            </div>
-                        </dl>
+                                {{ it.unidad_estado_visible_etiqueta }}
+                            </Badge>
+                            <Badge
+                                :variant="varianteBadgeFinalidad(it.finalidad)"
+                                class="text-xs"
+                                >{{ it.finalidad_etiqueta }}</Badge
+                            >
+                        </div>
                         <div
                             v-if="it.evidencias.length"
-                            class="mt-2 flex flex-wrap gap-1.5"
+                            class="flex flex-wrap gap-1.5"
                         >
                             <a
                                 v-for="(ev, k) in it.evidencias"
@@ -323,112 +368,16 @@ const itemsConTrazabilidad = props.entrega.items.filter(
                                 />
                             </a>
                         </div>
-                    </li>
-                </ul>
-
-                <!-- Escritorio: tabla. -->
-                <!-- md+: tabla con columnas separadas por padding (nunca
-                     "ConjuntoFinalidad" pegadas) y scroll horizontal propio
-                     si el ancho no alcanza. -->
-                <div class="hidden overflow-x-auto md:block">
-                    <table class="w-full min-w-[760px] text-sm">
-                        <thead class="text-muted-foreground text-left">
-                            <tr
-                                class="[&>th]:px-3 [&>th]:py-2 [&>th]:font-medium [&>th]:whitespace-nowrap"
-                            >
-                                <th>Activo</th>
-                                <th>Talla / unidad</th>
-                                <th>Conjunto</th>
-                                <th>Finalidad</th>
-                                <th>Evidencia</th>
-                                <th class="text-right">Cantidad</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr
-                                v-for="(it, i) in entrega.items"
-                                :key="i"
-                                class="border-t align-top [&>td]:px-3 [&>td]:py-2"
-                            >
-                                <td class="min-w-40">{{ it.activo }}</td>
-                                <td class="whitespace-nowrap">
-                                    <template v-if="it.unidad_codigo">
-                                        <span class="font-mono text-xs">{{
-                                            it.unidad_codigo
-                                        }}</span>
-                                        <Badge
-                                            v-if="it.unidad_estado_visible"
-                                            variant="outline"
-                                            class="ml-1.5 text-xs"
-                                            :class="
-                                                claseEstadoVisibleUnidad(
-                                                    it.unidad_estado_visible,
-                                                )
-                                            "
-                                        >
-                                            {{
-                                                it.unidad_estado_visible_etiqueta
-                                            }}
-                                        </Badge>
-                                    </template>
-                                    <span v-else>{{ it.talla ?? '—' }}</span>
-                                </td>
-                                <td class="text-muted-foreground min-w-32">
-                                    {{ it.conjunto ?? '—' }}
-                                </td>
-                                <td class="whitespace-nowrap">
-                                    <Badge
-                                        :variant="
-                                            varianteBadgeFinalidad(it.finalidad)
-                                        "
-                                        class="text-xs"
-                                        >{{ it.finalidad_etiqueta }}</Badge
-                                    >
-                                </td>
-                                <td>
-                                    <div
-                                        v-if="it.evidencias.length"
-                                        class="flex flex-wrap gap-1"
-                                    >
-                                        <a
-                                            v-for="(ev, k) in it.evidencias"
-                                            :key="k"
-                                            :href="ev.url"
-                                            target="_blank"
-                                            rel="noopener"
-                                            class="block"
-                                        >
-                                            <img
-                                                :src="ev.url"
-                                                alt="Evidencia del renglón"
-                                                class="size-10 rounded border object-cover"
-                                            />
-                                        </a>
-                                    </div>
-                                    <span v-else class="text-muted-foreground"
-                                        >—</span
-                                    >
-                                </td>
-                                <td class="text-right tabular-nums">
-                                    {{ it.cantidad }}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </CardContent>
-        </Card>
+                    </div>
+                </li>
+            </ul>
+        </section>
 
         <Card v-if="itemsConTrazabilidad.length">
             <CardHeader>
                 <CardTitle class="text-base"
                     >Trazabilidad de custodia</CardTitle
                 >
-                <p class="text-muted-foreground text-sm">
-                    De qué entrega anterior salió cada renglón y a quién se
-                    redistribuyó después. Cada paso es una entrega firmada
-                    distinta; ninguna modifica a la anterior.
-                </p>
             </CardHeader>
             <CardContent>
                 <ul class="flex flex-col gap-3 text-sm">
@@ -516,23 +465,29 @@ const itemsConTrazabilidad = props.entrega.items.filter(
             </CardContent>
         </Card>
 
-        <Card v-if="entrega.correcciones.length">
-            <CardHeader>
-                <CardTitle class="text-base">Correcciones</CardTitle>
-            </CardHeader>
-            <CardContent class="space-y-2 text-sm">
-                <div
+        <section
+            v-if="entrega.correcciones.length"
+            class="flex flex-col gap-3"
+            aria-labelledby="correcciones"
+        >
+            <h2 id="correcciones" class="text-base font-semibold">
+                Correcciones
+            </h2>
+            <ListaFilas>
+                <FilaVisual
                     v-for="c in entrega.correcciones"
                     :key="c.id"
-                    class="border-b pb-2 last:border-0"
+                    :titulo="c.motivo"
                 >
-                    <p>{{ c.motivo }}</p>
-                    <p class="text-muted-foreground text-xs">
-                        {{ c.por }} ·
-                        {{ fechaHora(c.fecha) }}
-                    </p>
-                </div>
-            </CardContent>
-        </Card>
+                    <template #inicio>
+                        <FichaIcono :icono="PenLine" :color="COLOR.ambar" />
+                    </template>
+                    <template #datos>
+                        <span>{{ c.por }}</span>
+                        <span>{{ fechaHora(c.fecha) }}</span>
+                    </template>
+                </FilaVisual>
+            </ListaFilas>
+        </section>
     </div>
 </template>

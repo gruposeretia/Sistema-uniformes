@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { Plus, Search, ShieldAlert, X } from '@lucide/vue';
+import { ShieldCheck, Plus, Search, ShieldAlert, X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import BotonEditar from '@/components/sistema/BotonEditar.vue';
 import BotonEliminar from '@/components/sistema/BotonEliminar.vue';
@@ -9,6 +9,7 @@ import EncabezadoPagina from '@/components/sistema/EncabezadoPagina.vue';
 import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import FranjaColor from '@/components/sistema/visual/FranjaColor.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -30,6 +31,7 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { COLOR, colorDe, iconoRol } from '@/lib/estilosPerfil';
 
 type Rol = {
     id: number;
@@ -58,6 +60,13 @@ defineOptions({
         breadcrumbs: [{ title: 'Roles y permisos', href: '/roles' }],
     },
 });
+
+const totalPermisos = computed(() =>
+    Object.values(props.gruposPermisos).reduce(
+        (suma, grupo) => suma + Object.keys(grupo.permisos).length,
+        0,
+    ),
+);
 
 const buscar = ref(props.filtros.buscar);
 const tipo = ref<TipoFiltro>(props.filtros.tipo);
@@ -225,10 +234,7 @@ function confirmarEliminar() {
 
     <TooltipProvider :delay-duration="150">
         <div class="flex flex-col gap-4 p-4">
-            <EncabezadoPagina
-                titulo="Roles y permisos"
-                descripcion="Define roles con permisos granulares por módulo. Los roles base del sistema no se pueden eliminar y algunos no permiten cambiar su nombre."
-            >
+            <EncabezadoPagina titulo="Roles y permisos">
                 <template #acciones>
                     <BotonesExportar
                         endpoint="/roles/exportar"
@@ -286,6 +292,8 @@ function confirmarEliminar() {
             <EstadoVacio
                 v-if="!roles.length"
                 titulo="No hay roles para mostrar"
+                :icono="ShieldCheck"
+                :color="COLOR.morado"
                 :descripcion="
                     hayFiltrosActivos
                         ? 'Ningún rol coincide con la búsqueda o el filtro aplicado.'
@@ -304,43 +312,61 @@ function confirmarEliminar() {
 
             <div
                 v-else-if="vista === 'cards'"
-                class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+                class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
             >
                 <div
                     v-for="r in roles"
                     :key="r.id"
-                    class="hover:border-primary/30 hover:bg-muted/20 flex flex-col gap-3 rounded-xl border p-4 transition-colors"
+                    class="flex min-w-0 flex-col overflow-hidden rounded-xl border"
                 >
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                            <p class="truncate font-medium capitalize">
-                                {{ r.etiqueta }}
-                            </p>
-                            <p class="text-muted-foreground text-xs">
-                                {{ r.usuarios }}
-                                {{ r.usuarios === 1 ? 'usuario' : 'usuarios' }}
-                                · {{ r.permisos.length }}
-                                {{
-                                    r.permisos.length === 1
-                                        ? 'permiso'
-                                        : 'permisos'
-                                }}
-                            </p>
+                    <FranjaColor
+                        :color="colorDe(r.name)"
+                        :icono="iconoRol(r.name)"
+                    >
+                        <template v-if="r.base" #insignia>
+                            <Tooltip>
+                                <TooltipTrigger as-child>
+                                    <Badge variant="secondary">Base</Badge>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                    Rol del sistema: no puede eliminarse ni
+                                    renombrarse, pero sus permisos sí pueden
+                                    ajustarse.
+                                </TooltipContent>
+                            </Tooltip>
+                        </template>
+                    </FranjaColor>
+
+                    <div class="px-4 pt-3 pb-3 text-sm">
+                        <p
+                            class="text-base leading-tight font-semibold break-words capitalize"
+                        >
+                            {{ r.etiqueta }}
+                        </p>
+                        <p class="text-muted-foreground mt-0.5 text-xs">
+                            {{ r.usuarios }}
+                            {{ r.usuarios === 1 ? 'usuario' : 'usuarios' }}
+                        </p>
+                        <div
+                            class="bg-muted mt-3 h-2 overflow-hidden rounded-full"
+                            aria-hidden="true"
+                        >
+                            <div
+                                class="h-full rounded-full"
+                                :style="{
+                                    width: `${Math.min(100, (r.permisos.length / (totalPermisos || 1)) * 100)}%`,
+                                    backgroundColor: COLOR.azul,
+                                }"
+                            />
                         </div>
-                        <Tooltip v-if="r.base">
-                            <TooltipTrigger as-child>
-                                <Badge variant="secondary">Base</Badge>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                                Rol del sistema: no puede eliminarse ni
-                                renombrarse, pero sus permisos sí pueden
-                                ajustarse.
-                            </TooltipContent>
-                        </Tooltip>
+                        <p class="text-muted-foreground mt-1 text-xs">
+                            {{ r.permisos.length }} de {{ totalPermisos }}
+                            permisos
+                        </p>
                     </div>
 
                     <div
-                        class="mt-auto flex flex-wrap items-center gap-1.5 pt-1"
+                        class="mt-auto flex flex-wrap items-center gap-1.5 px-4 pb-4"
                     >
                         <BotonEditar
                             v-if="permisos.editar"

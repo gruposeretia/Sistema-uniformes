@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Link, useForm } from '@inertiajs/vue3';
+import { Camera } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AyudaTooltip from '@/components/sistema/AyudaTooltip.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
@@ -94,6 +95,21 @@ const form = useForm<{
     eliminar_foto: false,
     activo: props.colaborador?.activo ?? true,
 });
+
+/** Foto que se ve en la credencial: la recién elegida o la ya guardada. */
+const fotoNueva = ref<string | null>(null);
+watch(
+    () => form.foto,
+    (archivo) => {
+        if (fotoNueva.value) URL.revokeObjectURL(fotoNueva.value);
+        fotoNueva.value = archivo ? URL.createObjectURL(archivo) : null;
+    },
+);
+const fotoVisible = computed(
+    () =>
+        fotoNueva.value ??
+        (form.eliminar_foto ? null : (props.colaborador?.foto_url ?? null)),
+);
 
 // Al cambiar de empresa se limpia la selección; sucursal/área se recargan
 // acotadas a la empresa elegida (BuscadorAsync, nunca "traer todo y ocultar").
@@ -197,6 +213,7 @@ const mensajeCurp = computed(() =>
 onBeforeUnmount(() => {
     clearTimeout(temporizadorPreview);
     controladorPreview?.abort();
+    if (fotoNueva.value) URL.revokeObjectURL(fotoNueva.value);
 });
 
 function enviar(): void {
@@ -217,197 +234,242 @@ function enviar(): void {
 </script>
 
 <template>
-    <form class="space-y-5" @submit.prevent="enviar">
-        <div v-if="!esEdicion" class="grid gap-1.5">
-            <Label for="fc-empresa_id">Empresa / razón social</Label>
-            <BuscadorAsync
-                id="fc-empresa_id"
-                v-model="empresaSel"
-                :buscar="buscarEmpresas"
-                :etiqueta="(e) => String(e.nombre_comercial)"
-                :invalido="!!form.errors.empresa_id"
-                placeholder="Selecciona una empresa"
-                placeholder-busqueda="Buscar empresa…"
-            />
-            <InputError :message="form.errors.empresa_id" />
+    <form
+        class="grid items-start gap-6 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-8"
+        @submit.prevent="enviar"
+    >
+        <!-- La credencial se llena mientras se escribe. -->
+        <div
+            class="bg-card mx-auto w-full max-w-60 overflow-hidden rounded-2xl border pb-3 text-center text-sm shadow-md md:sticky md:top-0"
+        >
+            <div class="h-20 bg-[#43617f]" />
+            <label
+                for="fc-foto"
+                title="Elegir foto"
+                class="border-card bg-muted text-muted-foreground relative mx-auto -mt-12 flex size-24 cursor-pointer items-center justify-center overflow-hidden rounded-full border-4"
+            >
+                <span class="sr-only">Foto de perfil (opcional)</span>
+                <img
+                    v-if="fotoVisible"
+                    :src="fotoVisible"
+                    alt=""
+                    class="size-full object-cover"
+                />
+                <Camera v-else class="size-8" aria-hidden="true" />
+            </label>
+            <div class="px-3 pt-2">
+                <p
+                    class="text-base leading-tight font-semibold break-words"
+                    :class="!form.nombre_completo && 'text-muted-foreground'"
+                >
+                    {{ form.nombre_completo || 'Nombre' }}
+                </p>
+                <p class="text-muted-foreground break-words">
+                    {{ form.puesto || 'Puesto' }}
+                </p>
+                <SubidaArchivo
+                    id="fc-foto"
+                    v-model="form.foto"
+                    v-model:eliminar="form.eliminar_foto"
+                    class="fc-subida mt-1"
+                    tipo="imagen"
+                    tamano="compact"
+                    permite-camara
+                    accept="image/jpeg,image/png,image/webp"
+                    formatos-etiqueta="JPG, PNG o WEBP"
+                    :peso-maximo-mb="3"
+                    :archivo-actual-url="colaborador?.foto_url"
+                    :invalido="!!form.errors.foto"
+                />
+                <InputError :message="form.errors.foto" />
+            </div>
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-2">
+        <div class="min-w-0 space-y-5">
+            <div v-if="!esEdicion" class="grid gap-1.5">
+                <Label for="fc-empresa_id">Empresa / razón social</Label>
+                <BuscadorAsync
+                    id="fc-empresa_id"
+                    v-model="empresaSel"
+                    :buscar="buscarEmpresas"
+                    :etiqueta="(e) => String(e.nombre_comercial)"
+                    :invalido="!!form.errors.empresa_id"
+                    placeholder="Selecciona una empresa"
+                    placeholder-busqueda="Buscar empresa…"
+                />
+                <InputError :message="form.errors.empresa_id" />
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid gap-1.5">
+                    <Label
+                        for="fc-numero_empleado"
+                        class="flex items-center gap-1.5"
+                    >
+                        Número de empleado
+                        <AyudaTooltip
+                            texto="Lo genera el sistema automáticamente a partir del nombre y la empresa. No se puede escribir ni editar."
+                            etiqueta="Ayuda sobre el número de empleado"
+                        />
+                    </Label>
+                    <div
+                        id="fc-numero_empleado"
+                        class="bg-muted/50 text-muted-foreground flex h-9 items-center rounded-md border px-3 font-mono text-sm"
+                    >
+                        <span
+                            v-if="numeroEmpleadoPreview"
+                            class="text-foreground"
+                            >{{ numeroEmpleadoPreview }}</span
+                        >
+                        <span v-else-if="cargandoPreview">Calculando…</span>
+                        <span v-else class="italic"
+                            >Se generará automáticamente</span
+                        >
+                    </div>
+                </div>
+                <div class="grid gap-1.5">
+                    <Label for="fc-sucursal_id">Sucursal</Label>
+                    <BuscadorAsync
+                        id="fc-sucursal_id"
+                        :model-value="sucursalSel"
+                        :buscar="buscarSucursales"
+                        :dependencia="empresaId"
+                        :disabled="empresaId === ''"
+                        :etiqueta="(s) => (s as Opcion).nombre"
+                        placeholder="Selecciona una sucursal"
+                        placeholder-busqueda="Buscar sucursal por nombre"
+                        sin-resultados="Esta empresa no tiene sucursales registradas."
+                        :invalido="!!form.errors.sucursal_id"
+                        @update:model-value="
+                            (v) => {
+                                sucursalSel = v as Opcion | null;
+                                form.sucursal_id =
+                                    (v as Opcion | null)?.id ?? '';
+                                form.clearErrors('sucursal_id');
+                            }
+                        "
+                    />
+                    <InputError :message="form.errors.sucursal_id" />
+                </div>
+            </div>
+
             <div class="grid gap-1.5">
-                <Label
-                    for="fc-numero_empleado"
-                    class="flex items-center gap-1.5"
-                >
-                    Número de empleado
+                <Label for="fc-nombre_completo">Nombre completo</Label>
+                <Input
+                    id="fc-nombre_completo"
+                    v-model="form.nombre_completo"
+                    required
+                />
+                <InputError :message="form.errors.nombre_completo" />
+            </div>
+
+            <div class="grid gap-1.5">
+                <Label for="fc-curp" class="flex items-center gap-1.5">
+                    CURP
+                    <span class="text-destructive">*</span>
                     <AyudaTooltip
-                        texto="Lo genera el sistema automáticamente a partir del nombre y la empresa. No se puede escribir ni editar."
-                        etiqueta="Ayuda sobre el número de empleado"
+                        texto="Clave Única de Registro de Población, a 18 caracteres. Identifica a la persona, no cambia si se transfiere de empresa. Se guarda en mayúsculas."
+                        etiqueta="Ayuda sobre la CURP"
                     />
                 </Label>
-                <div
-                    id="fc-numero_empleado"
-                    class="bg-muted/50 text-muted-foreground flex h-9 items-center rounded-md border px-3 font-mono text-sm"
-                >
-                    <span
-                        v-if="numeroEmpleadoPreview"
-                        class="text-foreground"
-                        >{{ numeroEmpleadoPreview }}</span
-                    >
-                    <span v-else-if="cargandoPreview">Calculando…</span>
-                    <span v-else class="italic"
-                        >Se generará automáticamente</span
-                    >
+                <Input
+                    id="fc-curp"
+                    v-model="form.curp"
+                    class="uppercase"
+                    maxlength="18"
+                    required
+                    autocomplete="off"
+                />
+                <InputError :message="form.errors.curp" />
+                <p v-if="mensajeCurp" :class="mensajeCurp.clase">
+                    {{ mensajeCurp.texto }}
+                </p>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid gap-1.5">
+                    <Label for="fc-puesto">Puesto</Label>
+                    <Input id="fc-puesto" v-model="form.puesto" />
+                    <InputError :message="form.errors.puesto" />
                 </div>
-                <p class="text-muted-foreground text-xs">
-                    {{
-                        esEdicion
-                            ? 'Asignado al crear el colaborador; no se puede modificar.'
-                            : 'Captura la empresa y el nombre completo para ver el número que se asignará al guardar.'
-                    }}
-                </p>
+                <div class="grid gap-1.5">
+                    <Label for="fc-area_id"
+                        >Área / Departamento (opcional)</Label
+                    >
+                    <BuscadorAsync
+                        id="fc-area_id"
+                        :model-value="areaSel"
+                        :buscar="buscarAreas"
+                        :dependencia="empresaId"
+                        :disabled="empresaId === ''"
+                        :etiqueta="(a) => (a as Opcion).nombre"
+                        placeholder="Sin área"
+                        placeholder-busqueda="Buscar área por nombre"
+                        sin-resultados="Esta empresa no tiene áreas registradas."
+                        :invalido="!!form.errors.area_id"
+                        @update:model-value="
+                            (v) => {
+                                areaSel = v as Opcion | null;
+                                form.area_id = (v as Opcion | null)?.id ?? '';
+                                form.clearErrors('area_id');
+                            }
+                        "
+                    />
+                    <InputError :message="form.errors.area_id" />
+                    <p
+                        v-if="empresaId !== ''"
+                        class="text-muted-foreground text-xs"
+                    >
+                        <Link href="/areas" class="underline"
+                            >Crear un área</Link
+                        >
+                    </p>
+                </div>
             </div>
+
             <div class="grid gap-1.5">
-                <Label for="fc-sucursal_id">Sucursal</Label>
-                <BuscadorAsync
-                    id="fc-sucursal_id"
-                    :model-value="sucursalSel"
-                    :buscar="buscarSucursales"
-                    :dependencia="empresaId"
-                    :disabled="empresaId === ''"
-                    :etiqueta="(s) => (s as Opcion).nombre"
-                    placeholder="Selecciona una sucursal"
-                    placeholder-busqueda="Buscar sucursal por nombre"
-                    sin-resultados="Esta empresa no tiene sucursales registradas."
-                    :invalido="!!form.errors.sucursal_id"
-                    @update:model-value="
-                        (v) => {
-                            sucursalSel = v as Opcion | null;
-                            form.sucursal_id = (v as Opcion | null)?.id ?? '';
-                            form.clearErrors('sucursal_id');
-                        }
-                    "
-                />
-                <InputError :message="form.errors.sucursal_id" />
+                <Label for="fc-correo">Correo electrónico (opcional)</Label>
+                <Input id="fc-correo" v-model="form.correo" type="email" />
+                <InputError :message="form.errors.correo" />
             </div>
-        </div>
 
-        <div class="grid gap-1.5">
-            <Label for="fc-nombre_completo">Nombre completo</Label>
-            <Input
-                id="fc-nombre_completo"
-                v-model="form.nombre_completo"
-                required
-            />
-            <InputError :message="form.errors.nombre_completo" />
-        </div>
-
-        <div class="grid gap-1.5">
-            <Label for="fc-curp" class="flex items-center gap-1.5">
-                CURP
-                <span class="text-destructive">*</span>
-                <AyudaTooltip
-                    texto="Clave Única de Registro de Población, a 18 caracteres. Identifica a la persona, no cambia si se transfiere de empresa. Se guarda en mayúsculas."
-                    etiqueta="Ayuda sobre la CURP"
+            <label class="flex items-center gap-2 text-sm">
+                <input
+                    v-model="form.activo"
+                    type="checkbox"
+                    class="size-4 rounded border"
                 />
-            </Label>
-            <Input
-                id="fc-curp"
-                v-model="form.curp"
-                class="uppercase"
-                maxlength="18"
-                required
-                autocomplete="off"
-            />
-            <InputError :message="form.errors.curp" />
-            <p v-if="mensajeCurp" :class="mensajeCurp.clase">
-                {{ mensajeCurp.texto }}
-            </p>
-        </div>
+                Colaborador activo
+            </label>
 
-        <div class="grid gap-4 sm:grid-cols-2">
-            <div class="grid gap-1.5">
-                <Label for="fc-puesto">Puesto</Label>
-                <Input id="fc-puesto" v-model="form.puesto" />
-                <InputError :message="form.errors.puesto" />
-            </div>
-            <div class="grid gap-1.5">
-                <Label for="fc-area_id">Área / Departamento</Label>
-                <BuscadorAsync
-                    id="fc-area_id"
-                    :model-value="areaSel"
-                    :buscar="buscarAreas"
-                    :dependencia="empresaId"
-                    :disabled="empresaId === ''"
-                    :etiqueta="(a) => (a as Opcion).nombre"
-                    placeholder="Sin área"
-                    placeholder-busqueda="Buscar área por nombre"
-                    sin-resultados="Esta empresa no tiene áreas registradas."
-                    :invalido="!!form.errors.area_id"
-                    @update:model-value="
-                        (v) => {
-                            areaSel = v as Opcion | null;
-                            form.area_id = (v as Opcion | null)?.id ?? '';
-                            form.clearErrors('area_id');
-                        }
-                    "
-                />
-                <InputError :message="form.errors.area_id" />
-                <p
-                    v-if="empresaId !== ''"
-                    class="text-muted-foreground text-xs"
+            <div class="flex items-center justify-end gap-2 pt-1">
+                <Button
+                    type="button"
+                    variant="ghost"
+                    :disabled="form.processing"
+                    @click="emit('cancelar')"
                 >
-                    Opcional.
-                    <Link href="/areas" class="underline">Crear un área</Link>.
-                </p>
+                    Cancelar
+                </Button>
+                <Button
+                    type="submit"
+                    :disabled="form.processing || estadoCurp === 'duplicado'"
+                >
+                    {{
+                        esEdicion ? 'Guardar cambios' : 'Registrar colaborador'
+                    }}
+                </Button>
             </div>
-        </div>
-
-        <div class="grid gap-1.5">
-            <Label for="fc-correo">Correo electrónico (opcional)</Label>
-            <Input id="fc-correo" v-model="form.correo" type="email" />
-            <InputError :message="form.errors.correo" />
-        </div>
-
-        <div class="grid gap-1.5">
-            <Label for="fc-foto">Foto de perfil (opcional)</Label>
-            <SubidaArchivo
-                id="fc-foto"
-                v-model="form.foto"
-                v-model:eliminar="form.eliminar_foto"
-                tipo="imagen"
-                accept="image/jpeg,image/png,image/webp"
-                formatos-etiqueta="JPG, PNG o WEBP"
-                :peso-maximo-mb="3"
-                :archivo-actual-url="colaborador?.foto_url"
-                :invalido="!!form.errors.foto"
-            />
-            <InputError :message="form.errors.foto" />
-        </div>
-
-        <label class="flex items-center gap-2 text-sm">
-            <input
-                v-model="form.activo"
-                type="checkbox"
-                class="size-4 rounded border"
-            />
-            Colaborador activo
-        </label>
-
-        <div class="flex items-center justify-end gap-2 pt-1">
-            <Button
-                type="button"
-                variant="ghost"
-                :disabled="form.processing"
-                @click="emit('cancelar')"
-            >
-                Cancelar
-            </Button>
-            <Button
-                type="submit"
-                :disabled="form.processing || estadoCurp === 'duplicado'"
-            >
-                {{ esEdicion ? 'Guardar cambios' : 'Registrar colaborador' }}
-            </Button>
         </div>
     </form>
 </template>
+
+<style scoped>
+/* La foto ya se ve en la credencial: aquí sólo quedan sus controles. */
+.fc-subida :deep(.border-dashed) {
+    border-style: none;
+}
+.fc-subida :deep(.border-dashed > img) {
+    display: none;
+}
+</style>

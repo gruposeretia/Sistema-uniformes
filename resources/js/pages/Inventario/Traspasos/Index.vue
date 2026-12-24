@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ArrowLeftRight, Boxes, Calendar, User, Warehouse } from '@lucide/vue';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
 import BotonesExportar from '@/components/sistema/BotonesExportar.vue';
 import BotonVer from '@/components/sistema/BotonVer.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
@@ -10,9 +11,12 @@ import EncabezadoPagina from '@/components/sistema/EncabezadoPagina.vue';
 import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import Paginacion from '@/components/sistema/Paginacion.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
+import FilaVisual from '@/components/sistema/visual/FilaVisual.vue';
+import ListaFilas from '@/components/sistema/visual/ListaFilas.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { COLOR } from '@/lib/estilosPerfil';
 import { fechaHora } from '@/lib/fecha';
 import type { EmpresaAutorizada, Paginado } from '@/types/sistema';
 
@@ -100,16 +104,15 @@ function fecha(iso: string) {
 }
 
 const vista = useVistaPreferida('traspasos', 'cards');
+
+const hayFiltros = computed(() => Object.values(f.value).some(Boolean));
 </script>
 
 <template>
     <Head title="Traspasos de inventario" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Traspasos de inventario"
-            descripcion="Consulta y registra transferencias de inventario entre almacenes."
-        >
+        <EncabezadoPagina titulo="Traspasos de inventario">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/inventario/traspasos/exportar"
@@ -152,8 +155,13 @@ const vista = useVistaPreferida('traspasos', 'cards');
 
         <EstadoVacio
             v-if="!traspasos.data.length"
-            titulo="Sin traspasos"
-            descripcion="No hay traspasos de inventario que coincidan con los filtros."
+            :titulo="
+                hayFiltros
+                    ? 'Ningún traspaso coincide con los filtros'
+                    : 'Aún no hay traspasos'
+            "
+            :icono="ArrowLeftRight"
+            :color="COLOR.verde"
         />
 
         <div
@@ -217,66 +225,41 @@ const vista = useVistaPreferida('traspasos', 'cards');
             </Link>
         </div>
 
-        <div v-else class="overflow-x-auto rounded-xl border">
-            <table class="w-full min-w-[820px] text-sm">
-                <thead class="bg-muted/50 text-muted-foreground text-left">
-                    <tr>
-                        <th class="px-3 py-2 font-medium">Folio</th>
-                        <th class="px-3 py-2 font-medium">Origen</th>
-                        <th class="px-3 py-2 font-medium">Destino</th>
-                        <th class="px-3 py-2 text-right font-medium">
-                            Renglones
-                        </th>
-                        <th class="px-3 py-2 text-right font-medium">
-                            Unidades
-                        </th>
-                        <th class="px-3 py-2 font-medium">Fecha</th>
-                        <th class="px-3 py-2 font-medium">Responsable</th>
-                        <th class="px-3 py-2"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="t in traspasos.data"
-                        :key="t.id"
-                        class="hover:bg-muted/40 border-t transition-colors"
-                    >
-                        <td class="px-3 py-2 font-medium">
-                            {{ t.folio }}
-                            <Badge
-                                v-if="t.interempresa"
-                                variant="outline"
-                                class="ml-1"
-                                >Interempresa</Badge
-                            >
-                        </td>
-                        <td class="text-muted-foreground px-3 py-2">
-                            {{ t.empresa_origen }} · {{ t.almacen_origen }}
-                        </td>
-                        <td class="text-muted-foreground px-3 py-2">
-                            {{ t.empresa_destino }} · {{ t.almacen_destino }}
-                        </td>
-                        <td class="px-3 py-2 text-right">
-                            {{ t.renglones }}
-                        </td>
-                        <td class="px-3 py-2 text-right">
-                            {{ t.unidades }}
-                        </td>
-                        <td
-                            class="text-muted-foreground px-3 py-2 whitespace-nowrap"
-                        >
-                            {{ fecha(t.ocurrido_en) }}
-                        </td>
-                        <td class="text-muted-foreground px-3 py-2">
-                            {{ t.realizado_por ?? '—' }}
-                        </td>
-                        <td class="px-3 py-2 text-right">
-                            <BotonVer :href="`/inventario/traspasos/${t.id}`" />
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+        <ListaFilas v-else>
+            <FilaVisual
+                v-for="t in traspasos.data"
+                :key="t.id"
+                :titulo="`De ${t.almacen_origen ?? '—'} a ${t.almacen_destino ?? '—'}`"
+                :detalle="
+                    t.interempresa
+                        ? `De ${t.empresa_origen ?? '—'} a ${t.empresa_destino ?? '—'}`
+                        : t.empresa_origen
+                "
+            >
+                <template #inicio>
+                    <FichaIcono :icono="ArrowLeftRight" :color="COLOR.verde" />
+                </template>
+                <template v-if="t.interempresa" #insignia>
+                    <Badge variant="outline">Interempresa</Badge>
+                </template>
+                <template #datos>
+                    <span class="text-foreground lg:w-36">
+                        {{ t.unidades }}
+                        {{ t.unidades === 1 ? 'unidad' : 'unidades' }},
+                        {{ t.renglones }}
+                        {{ t.renglones === 1 ? 'renglón' : 'renglones' }}
+                    </span>
+                    <span class="text-xs lg:w-36">{{
+                        t.realizado_por ?? '—'
+                    }}</span>
+                    <span class="lg:w-32">{{ fecha(t.ocurrido_en) }}</span>
+                    <span class="text-xs lg:w-32">{{ t.folio }}</span>
+                </template>
+                <template #acciones>
+                    <BotonVer :href="`/inventario/traspasos/${t.id}`" />
+                </template>
+            </FilaVisual>
+        </ListaFilas>
 
         <Paginacion :links="traspasos.links" :total="traspasos.total" />
     </div>

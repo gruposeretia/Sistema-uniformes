@@ -7,6 +7,8 @@ use App\Models\Activo;
 use App\Models\Almacen;
 use App\Models\CategoriaActivo;
 use App\Models\Colaborador;
+use App\Models\SaldoInventario;
+use App\Models\Talla;
 use App\Models\TipoActivo;
 use App\Models\UnidadActivo;
 use App\Servicios\DTO\MovimientoInventarioDatos;
@@ -116,4 +118,21 @@ it('exporta el resumen individual con el filtro «Seguimiento individual»', fun
         ->get('/inventario/exportar?control=individual&formato=xlsx')
         ->assertOk()
         ->assertDownload();
+});
+
+it('muestra primero lo agotado y nunca parte las tallas de un activo entre dos páginas', function () {
+    config(['uniformes.por_pagina' => 1]);
+    $activo = Activo::factory()->for($this->datos['empresaA'])->create(['nombre' => 'Camisa']);
+    $tallas = collect(['XL', 'CH', 'G', 'EG'])->map(fn (string $valor, int $i): Talla => Talla::factory()->create(['valor' => $valor, 'orden' => 90 - $i]));
+    $tallas->each(fn (Talla $t, int $i) => SaldoInventario::create([
+        'empresa_id' => $this->datos['empresaA']->id, 'almacen_id' => $this->datos['almacenA']->id,
+        'activo_id' => $activo->id, 'talla_id' => $t->id, 'cantidad' => $i * 5, 'minimo' => 0,
+    ]));
+
+    ($this->existencias)()->assertInertia(fn ($p) => $p
+        ->where('saldos.total', 5)
+        ->where('tallas', fn ($filas): bool => collect($filas)->pluck('talla')->all() === ['EG', 'G', 'CH', 'XL']));
+
+    ($this->existencias)(['page' => 2])->assertInertia(fn ($p) => $p
+        ->where('tallas', fn ($filas): bool => collect($filas)->pluck('talla')->all() === ['M']));
 });

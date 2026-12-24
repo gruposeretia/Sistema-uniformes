@@ -4,7 +4,11 @@ import {
     Boxes,
     Briefcase,
     Calendar,
+    CircleCheck,
+    CircleX,
+    ClipboardCheck,
     MapPin,
+    PenLine,
     Plus,
     Search,
     User,
@@ -21,11 +25,16 @@ import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import Paginacion from '@/components/sistema/Paginacion.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import FilaVisual from '@/components/sistema/visual/FilaVisual.vue';
+import Iniciales from '@/components/sistema/visual/Iniciales.vue';
+import ListaFilas from '@/components/sistema/visual/ListaFilas.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
 import { varianteBadgeEstadoEntrega } from '@/lib/estadoEntrega';
+import { COLOR } from '@/lib/estilosPerfil';
+import { fechaHora } from '@/lib/fecha';
 import type { EmpresaAutorizada, Paginado } from '@/types/sistema';
 
 type Entrega = {
@@ -201,16 +210,56 @@ watch(
 );
 
 const vista = useVistaPreferida('entregas', 'tabla');
+
+/**
+ * Mediodía UTC: el mismo día en la zona del sistema, sin el desfase que daría
+ * leer "Y-m-d" como medianoche.
+ */
+function diaNegocio(fecha: string): string {
+    return fechaHora(`${fecha}T12:00:00Z`, {
+        dateStyle: undefined,
+        timeStyle: undefined,
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
+}
+
+/** Lo que falta de firmar va primero; una corregida sigue estando firmada. */
+const grupos = computed(() => {
+    const filas = props.entregas.data;
+    const firmada = (e: Entrega) =>
+        e.estado === 'firmada' || e.estado === 'corregida';
+    const pendiente = (e: Entrega) => e.estado === 'pendiente_firma';
+
+    return [
+        {
+            titulo: 'Falta la firma',
+            icono: PenLine,
+            color: COLOR.ambar,
+            filas: filas.filter(pendiente),
+        },
+        {
+            titulo: 'Firmadas',
+            icono: CircleCheck,
+            color: COLOR.verde,
+            filas: filas.filter(firmada),
+        },
+        {
+            titulo: 'Anuladas',
+            icono: CircleX,
+            color: COLOR.neutro,
+            filas: filas.filter((e) => !firmada(e) && !pendiente(e)),
+        },
+    ].filter((g) => g.filas.length);
+});
 </script>
 
 <template>
     <Head title="Entregas" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Entregas de uniformes"
-            descripcion="Registra la entrega de uniformes y activos a los colaboradores, con firma de recepción y comprobante."
-        >
+        <EncabezadoPagina titulo="Entregas de uniformes">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/entregas/exportar"
@@ -311,7 +360,8 @@ const vista = useVistaPreferida('entregas', 'tabla');
         <EstadoVacio
             v-if="!entregas.data.length"
             titulo="No hay entregas"
-            descripcion="Registra la primera entrega para un colaborador."
+            :icono="ClipboardCheck"
+            :color="COLOR.morado"
         >
             <template #acciones>
                 <Button v-if="puedeCrear" size="sm" as-child>
@@ -377,55 +427,59 @@ const vista = useVistaPreferida('entregas', 'tabla');
             </Link>
         </div>
 
-        <div v-else class="overflow-x-auto rounded-xl border">
-            <table class="w-full min-w-[720px] text-sm">
-                <thead class="bg-muted/50 text-muted-foreground text-left">
-                    <tr>
-                        <th class="px-3 py-2 font-medium">Folio</th>
-                        <th class="px-3 py-2 font-medium">Colaborador</th>
-                        <th class="px-3 py-2 font-medium">Sucursal</th>
-                        <th class="px-3 py-2 font-medium">Servicio</th>
-                        <th class="px-3 py-2 font-medium">Fecha</th>
-                        <th class="px-3 py-2 text-right font-medium">
-                            Renglones
-                        </th>
-                        <th class="px-3 py-2 font-medium">Estado</th>
-                        <th class="px-3 py-2"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="e in entregas.data"
-                        :key="e.id"
-                        class="hover:bg-muted/40 border-t transition-colors"
+        <div v-else class="flex flex-col gap-4">
+            <ListaFilas
+                v-for="g in grupos"
+                :key="g.titulo"
+                :titulo="g.titulo"
+                :icono="g.icono"
+                :color="g.color"
+            >
+                <FilaVisual
+                    v-for="e in g.filas"
+                    :key="e.id"
+                    :titulo="e.colaborador ?? 'Sin colaborador'"
+                    :detalle="
+                        [e.numero_empleado, e.sucursal]
+                            .filter(Boolean)
+                            .join(', ')
+                    "
+                >
+                    <template #inicio>
+                        <Iniciales :nombre="e.colaborador" />
+                    </template>
+                    <template
+                        v-if="
+                            e.estado !== 'firmada' &&
+                            e.estado !== 'pendiente_firma'
+                        "
+                        #insignia
                     >
-                        <td class="px-3 py-2 font-medium">{{ e.folio }}</td>
-                        <td class="px-3 py-2">
-                            {{ e.colaborador }}
-                            <span class="text-muted-foreground"
-                                >· {{ e.numero_empleado }}</span
-                            >
-                        </td>
-                        <td class="px-3 py-2">{{ e.sucursal }}</td>
-                        <td class="text-muted-foreground px-3 py-2">
-                            {{ e.servicio ?? '—' }}
-                        </td>
-                        <td class="text-muted-foreground px-3 py-2">
-                            {{ e.fecha_entrega }}
-                        </td>
-                        <td class="px-3 py-2 text-right">{{ e.renglones }}</td>
-                        <td class="px-3 py-2">
-                            <Badge
-                                :variant="varianteBadgeEstadoEntrega(e.estado)"
-                                >{{ e.estado_etiqueta }}</Badge
-                            >
-                        </td>
-                        <td class="px-3 py-2 text-right">
-                            <BotonVer :href="`/entregas/${e.id}`" />
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
+                        <Badge
+                            :variant="varianteBadgeEstadoEntrega(e.estado)"
+                            >{{ e.estado_etiqueta }}</Badge
+                        >
+                    </template>
+                    <template #datos>
+                        <span
+                            v-if="e.servicio"
+                            class="w-full text-xs break-words lg:w-44"
+                            >{{ e.servicio }}</span
+                        >
+                        <span class="text-foreground lg:w-24">
+                            {{ e.renglones }}
+                            {{ e.renglones === 1 ? 'artículo' : 'artículos' }}
+                        </span>
+                        <span class="lg:w-28">{{
+                            diaNegocio(e.fecha_entrega)
+                        }}</span>
+                        <span class="text-xs lg:w-32">{{ e.folio }}</span>
+                    </template>
+                    <template #acciones>
+                        <BotonVer :href="`/entregas/${e.id}`" />
+                    </template>
+                </FilaVisual>
+            </ListaFilas>
         </div>
 
         <Paginacion :links="entregas.links" :total="entregas.total" />

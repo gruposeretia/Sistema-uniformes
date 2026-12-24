@@ -1,18 +1,9 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import {
-    ArrowUpRight,
-    Building2,
-    Plus,
-    Search,
-    Store,
-    Users,
-    X,
-} from '@lucide/vue';
+import { Building2, Plus, Search, Store, Users, X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import type { EmpresaEditable } from '@/components/empresas/FormularioEmpresa.vue';
 import FormularioEmpresa from '@/components/empresas/FormularioEmpresa.vue';
-import AyudaTooltip from '@/components/sistema/AyudaTooltip.vue';
 import BotonEditar from '@/components/sistema/BotonEditar.vue';
 import BotonEliminar from '@/components/sistema/BotonEliminar.vue';
 import BotonesExportar from '@/components/sistema/BotonesExportar.vue';
@@ -22,6 +13,7 @@ import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import Paginacion from '@/components/sistema/Paginacion.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import FranjaColor from '@/components/sistema/visual/FranjaColor.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -33,14 +25,10 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
+import { getInitials } from '@/composables/useInitials';
 import { usePermisos } from '@/composables/usePermisos';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { COLOR, colorDe } from '@/lib/estilosPerfil';
 import type { Paginado } from '@/types/sistema';
 
 type EmpresaTarjeta = EmpresaEditable & {
@@ -210,16 +198,35 @@ function alternarEstado(e: EmpresaTarjeta): void {
         router.post(`/empresas/${e.id}/estado`, {}, { preserveScroll: true });
     }
 }
+
+/** Conteos de la tarjeta; enlazan a su módulo sólo si el usuario puede verlo. */
+function datosDe(e: EmpresaTarjeta) {
+    return [
+        {
+            icono: Users,
+            valor: e.colaboradores_activos,
+            texto: e.colaboradores_activos === 1 ? 'persona' : 'personas',
+            href: puedeVerColaboradores.value
+                ? hrefColaboradoresDe(e)
+                : undefined,
+            ayuda: `${e.colaboradores_activos} colaboradores activos de ${e.nombre_comercial}`,
+        },
+        {
+            icono: Store,
+            valor: e.sucursales_activas,
+            texto: e.sucursales_activas === 1 ? 'sucursal' : 'sucursales',
+            href: puedeVerSucursales.value ? hrefSucursalesDe(e) : undefined,
+            ayuda: `${e.sucursales_activas} sucursales activas de ${e.nombre_comercial}`,
+        },
+    ];
+}
 </script>
 
 <template>
     <Head title="Empresas" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Empresas"
-            descripcion="Organizaciones que tienes autorizadas en la plataforma."
-        >
+        <EncabezadoPagina titulo="Empresas">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/empresas/exportar"
@@ -320,6 +327,8 @@ function alternarEstado(e: EmpresaTarjeta): void {
         <EstadoVacio
             v-if="!empresas.data.length"
             titulo="No hay empresas para mostrar"
+            :icono="Building2"
+            :color="COLOR.azul"
             :descripcion="
                 hayFiltrosActivos
                     ? 'Ninguna empresa coincide con la búsqueda o los filtros aplicados.'
@@ -340,192 +349,81 @@ function alternarEstado(e: EmpresaTarjeta): void {
             </template>
         </EstadoVacio>
 
-        <TooltipProvider v-else-if="vista === 'cards'" :delay-duration="150">
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <div
-                    v-for="e in empresas.data"
-                    :key="e.id"
-                    role="button"
-                    tabindex="0"
-                    :aria-label="`Ver detalles de ${e.nombre_comercial}`"
-                    class="group focus-visible:ring-ring hover:border-primary/20 flex cursor-pointer flex-col gap-3 rounded-xl border p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                    @click="verDetalle(e)"
-                    @keydown.enter="verDetalle(e)"
-                    @keydown.space.prevent="verDetalle(e)"
+        <div
+            v-else-if="vista === 'cards'"
+            class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        >
+            <div
+                v-for="e in empresas.data"
+                :key="e.id"
+                role="button"
+                tabindex="0"
+                :aria-label="`Ver detalles de ${e.nombre_comercial}`"
+                class="focus-visible:ring-ring hover:border-primary/40 flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                @click="verDetalle(e)"
+                @keydown.enter="verDetalle(e)"
+                @keydown.space.prevent="verDetalle(e)"
+            >
+                <FranjaColor
+                    :color="colorDe(e.nombre_comercial)"
+                    :imagen="e.logo_url"
+                    contener
                 >
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="flex min-w-0 items-center gap-2.5">
-                            <span
-                                class="bg-muted flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border"
-                            >
-                                <img
-                                    v-if="e.logo_url"
-                                    :src="e.logo_url"
-                                    :alt="`Logotipo de ${e.nombre_comercial}`"
-                                    class="size-full object-contain"
-                                />
-                                <Building2
-                                    v-else
-                                    class="text-muted-foreground size-4"
-                                />
-                            </span>
-                            <div class="min-w-0">
-                                <p class="truncate font-medium">
-                                    {{ e.nombre_comercial }}
-                                </p>
-                                <p
-                                    class="text-muted-foreground font-mono text-xs"
-                                >
-                                    {{ e.codigo }}
-                                </p>
-                            </div>
-                        </div>
-                        <Tooltip>
-                            <TooltipTrigger as-child>
-                                <Badge
-                                    :variant="
-                                        e.activa ? 'success' : 'secondary'
-                                    "
-                                >
-                                    {{ e.activa ? 'Activa' : 'Eliminada' }}
-                                </Badge>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                                {{
-                                    e.activa
-                                        ? 'Estado operativo: la empresa puede operar normalmente.'
-                                        : 'Estado operativo: sus operaciones están restringidas hasta reactivarla.'
-                                }}
-                            </TooltipContent>
-                        </Tooltip>
-                    </div>
+                    {{ getInitials(e.nombre_comercial) }}
+                    <template v-if="!e.activa" #insignia>
+                        <Badge variant="secondary">Eliminada</Badge>
+                    </template>
+                </FranjaColor>
 
-                    <p class="text-muted-foreground line-clamp-1 text-sm">
-                        {{ e.razon_social ?? 'Sin razón social registrada' }}
+                <div class="px-4 pt-3 pb-3">
+                    <p class="leading-tight font-semibold break-words">
+                        {{ e.nombre_comercial }}
                     </p>
-
-                    <div class="grid grid-cols-2 gap-2 text-sm">
-                        <div
-                            v-if="puedeVerSucursales"
-                            role="button"
-                            tabindex="0"
-                            :aria-label="`Ver sucursales activas de ${e.nombre_comercial} en el módulo Sucursales`"
-                            class="bg-muted/40 hover:bg-muted/70 hover:border-primary/20 focus-visible:ring-ring rounded-lg border border-transparent px-3 py-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                            @click.stop="router.visit(hrefSucursalesDe(e))"
-                            @keydown.enter.stop="
-                                router.visit(hrefSucursalesDe(e))
-                            "
-                            @keydown.space.stop.prevent="
-                                router.visit(hrefSucursalesDe(e))
-                            "
+                    <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                        <component
+                            :is="dato.href ? Link : 'span'"
+                            v-for="dato in datosDe(e)"
+                            :key="dato.texto"
+                            :href="dato.href"
+                            :aria-label="dato.ayuda"
+                            class="focus-visible:ring-ring flex min-h-8 items-center gap-1.5 rounded underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
+                            :class="dato.href && 'hover:underline'"
+                            @click.stop
+                            @keydown.enter.stop
+                            @keydown.space.stop
                         >
-                            <p
-                                class="text-muted-foreground flex items-center gap-1 text-xs"
-                            >
-                                <Store class="size-3" />
-                                Sucursales activas
-                                <span @click.stop>
-                                    <AyudaTooltip
-                                        texto="Número de sucursales de esta empresa marcadas como activas. Las sucursales inactivas no se cuentan."
-                                        etiqueta="Ayuda sobre sucursales activas"
-                                    />
-                                </span>
-                                <ArrowUpRight
-                                    class="text-muted-foreground/70 ml-auto size-3.5"
-                                />
-                            </p>
-                            <p class="text-lg font-semibold">
-                                {{ e.sucursales_activas }}
-                            </p>
-                        </div>
-                        <div v-else class="bg-muted/40 rounded-lg px-3 py-2">
-                            <p
-                                class="text-muted-foreground flex items-center gap-1 text-xs"
-                            >
-                                <Store class="size-3" />
-                                Sucursales activas
-                                <AyudaTooltip
-                                    texto="Número de sucursales de esta empresa marcadas como activas. Las sucursales inactivas no se cuentan."
-                                    etiqueta="Ayuda sobre sucursales activas"
-                                />
-                            </p>
-                            <p class="text-lg font-semibold">
-                                {{ e.sucursales_activas }}
-                            </p>
-                        </div>
-
-                        <div
-                            v-if="puedeVerColaboradores"
-                            role="button"
-                            tabindex="0"
-                            :aria-label="`Ver colaboradores activos de ${e.nombre_comercial} en el módulo Colaboradores`"
-                            class="bg-muted/40 hover:bg-muted/70 hover:border-primary/20 focus-visible:ring-ring rounded-lg border border-transparent px-3 py-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                            @click.stop="router.visit(hrefColaboradoresDe(e))"
-                            @keydown.enter.stop="
-                                router.visit(hrefColaboradoresDe(e))
-                            "
-                            @keydown.space.stop.prevent="
-                                router.visit(hrefColaboradoresDe(e))
-                            "
-                        >
-                            <p
-                                class="text-muted-foreground flex items-center gap-1 text-xs"
-                            >
-                                <Users class="size-3" />
-                                Colaboradores activos
-                                <span @click.stop>
-                                    <AyudaTooltip
-                                        texto="Número de colaboradores con estado activo. No incluye colaboradores inactivos ni dados de baja."
-                                        etiqueta="Ayuda sobre colaboradores activos"
-                                    />
-                                </span>
-                                <ArrowUpRight
-                                    class="text-muted-foreground/70 ml-auto size-3.5"
-                                />
-                            </p>
-                            <p class="text-lg font-semibold">
-                                {{ e.colaboradores_activos }}
-                            </p>
-                        </div>
-                        <div v-else class="bg-muted/40 rounded-lg px-3 py-2">
-                            <p
-                                class="text-muted-foreground flex items-center gap-1 text-xs"
-                            >
-                                <Users class="size-3" />
-                                Colaboradores activos
-                                <AyudaTooltip
-                                    texto="Número de colaboradores con estado activo. No incluye colaboradores inactivos ni dados de baja."
-                                    etiqueta="Ayuda sobre colaboradores activos"
-                                />
-                            </p>
-                            <p class="text-lg font-semibold">
-                                {{ e.colaboradores_activos }}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div class="mt-auto flex flex-wrap gap-2 pt-1">
-                        <BotonVer @click.stop="verDetalle(e)" />
-                        <BotonEditar
-                            v-if="puedeEditar"
-                            @click.stop="editarEmpresa(e)"
-                        />
-                        <BotonEliminar
-                            v-if="puedeCambiarEstado && e.activa"
-                            @click.stop="alternarEstado(e)"
-                        />
-                        <Button
-                            v-else-if="puedeCambiarEstado"
-                            variant="outline"
-                            size="sm"
-                            @click.stop="alternarEstado(e)"
-                        >
-                            Restaurar
-                        </Button>
+                            <component
+                                :is="dato.icono"
+                                class="text-muted-foreground size-4"
+                                aria-hidden="true"
+                            />
+                            <b class="text-lg leading-none">{{ dato.valor }}</b>
+                            {{ dato.texto }}
+                        </component>
                     </div>
                 </div>
+
+                <div class="mt-auto flex flex-wrap gap-2 px-4 pb-4">
+                    <BotonVer @click.stop="verDetalle(e)" />
+                    <BotonEditar
+                        v-if="puedeEditar"
+                        @click.stop="editarEmpresa(e)"
+                    />
+                    <BotonEliminar
+                        v-if="puedeCambiarEstado && e.activa"
+                        @click.stop="alternarEstado(e)"
+                    />
+                    <Button
+                        v-else-if="puedeCambiarEstado"
+                        variant="outline"
+                        size="sm"
+                        @click.stop="alternarEstado(e)"
+                    >
+                        Restaurar
+                    </Button>
+                </div>
             </div>
-        </TooltipProvider>
+        </div>
 
         <div v-else class="overflow-x-auto rounded-xl border">
             <table class="w-full min-w-[720px] text-sm">

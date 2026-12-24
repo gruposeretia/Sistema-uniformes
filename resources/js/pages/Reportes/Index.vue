@@ -20,6 +20,7 @@ import {
     X,
 } from '@lucide/vue';
 import type { ApexOptions } from 'apexcharts';
+import type { Component } from 'vue';
 import {
     computed,
     defineAsyncComponent,
@@ -35,16 +36,12 @@ import EncabezadoPagina from '@/components/sistema/EncabezadoPagina.vue';
 import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import Paginacion from '@/components/sistema/Paginacion.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
-import TarjetaKpi from '@/components/sistema/graficas/TarjetaKpi.vue';
+import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
+import CifraColor from '@/components/sistema/visual/CifraColor.vue';
+import ListaFilas from '@/components/sistema/visual/ListaFilas.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     colorEstadoUnidad,
     formatoFechaCorta,
@@ -52,6 +49,7 @@ import {
     useGraficasDashboard,
 } from '@/composables/useGraficasDashboard';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { COLOR, estiloActivo } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada, Paginado } from '@/types/sistema';
 
 const VueApexCharts = defineAsyncComponent(
@@ -219,23 +217,73 @@ const CLASE_ESTADO_STOCK: Record<string, string> = {
     correcto: 'text-emerald-600 border-emerald-200 dark:border-emerald-900',
 };
 
-// Un icono + una descripción breve por KPI — las claves calzan exactamente
-// con las etiquetas que arma `ReporteController::kpisEntregas()`/
-// `kpisInventario()` (misma fuente que Excel/PDF, así que renombrar un KPI
-// ahí es el único lugar que hay que tocar). `HelpCircle`/sin descripción es
-// el respaldo si el backend agrega un KPI nuevo sin actualizar este mapa.
-const ICONO_KPI: Record<string, unknown> = {
-    'Entregas realizadas': PackageCheck,
-    'Registros de artículos': ListOrdered,
-    'Piezas entregadas': Package,
-    'Colaboradores con entrega': Users,
-    'Tipos de activos entregados': Shapes,
-    'Piezas disponibles': Boxes,
-    'Variantes/tallas bajo mínimo': TriangleAlert,
-    'Variantes/tallas sin existencias': PackageX,
-    'Unidades disponibles': CheckCircle2,
-    'Unidades asignadas': UserCheck,
+// Dibujo, color y nombre corto por KPI — las claves calzan exactamente con las
+// etiquetas que arma `ReporteController::kpisEntregas()`/`kpisInventario()`
+// (misma fuente que Excel/PDF). Si el backend agrega un KPI nuevo sin
+// actualizar este mapa, sale con su nombre completo y `HelpCircle`.
+type EstiloKpi = { icono: Component; color: string; texto: string };
+const ESTILO_KPI: Record<string, EstiloKpi> = {
+    'Entregas realizadas': {
+        icono: PackageCheck,
+        color: COLOR.morado,
+        texto: 'entregas',
+    },
+    'Registros de artículos': {
+        icono: ListOrdered,
+        color: COLOR.neutro,
+        texto: 'renglones',
+    },
+    'Piezas entregadas': {
+        icono: Package,
+        color: COLOR.verde,
+        texto: 'piezas entregadas',
+    },
+    'Colaboradores con entrega': {
+        icono: Users,
+        color: COLOR.azul,
+        texto: 'personas',
+    },
+    'Tipos de activos entregados': {
+        icono: Shapes,
+        color: COLOR.terracota,
+        texto: 'tipos de activo',
+    },
+    'Piezas disponibles': {
+        icono: Boxes,
+        color: COLOR.verde,
+        texto: 'piezas en almacén',
+    },
+    'Variantes/tallas bajo mínimo': {
+        icono: TriangleAlert,
+        color: COLOR.ambar,
+        texto: 'tallas bajo mínimo',
+    },
+    'Variantes/tallas sin existencias': {
+        icono: PackageX,
+        color: COLOR.rojo,
+        texto: 'tallas agotadas',
+    },
+    'Unidades disponibles': {
+        icono: CheckCircle2,
+        color: COLOR.turquesa,
+        texto: 'unidades disponibles',
+    },
+    'Unidades asignadas': {
+        icono: UserCheck,
+        color: COLOR.azul,
+        texto: 'unidades entregadas',
+    },
 };
+
+function estiloKpi(etiqueta: string): EstiloKpi {
+    return (
+        ESTILO_KPI[etiqueta] ?? {
+            icono: HelpCircle,
+            color: COLOR.neutro,
+            texto: etiqueta,
+        }
+    );
+}
 
 // Mismo texto que `ReporteController::descripcionesKpis{Entregas,Inventario}()`
 // (duplicado a propósito: Vue no puede leer un array PHP en build-time).
@@ -437,16 +485,20 @@ const seriesRiesgoDesabasto = computed(() => [
         data: (props.graficas.riesgo_desabasto ?? []).map((r) => r.faltante),
     },
 ]);
+
+const loMasEntregado = computed(() =>
+    (props.graficas.top_activos ?? []).slice(0, 5),
+);
+const mayorEntregado = computed(() =>
+    Math.max(1, ...loMasEntregado.value.map((a) => a.piezas)),
+);
 </script>
 
 <template>
     <Head title="Reportes" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Reportes"
-            descripcion="Consulta y exporta información de entregas e inventario. Filtra por empresa cuando lo necesites."
-        />
+        <EncabezadoPagina titulo="Reportes" />
 
         <div class="flex gap-2">
             <Button
@@ -508,15 +560,61 @@ const seriesRiesgoDesabasto = computed(() => [
             </CardContent>
         </Card>
 
-        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <TarjetaKpi
+        <div
+            class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5"
+        >
+            <CifraColor
                 v-for="(valor, etiqueta) in kpis"
                 :key="etiqueta"
-                :titulo="String(etiqueta)"
+                :icono="estiloKpi(String(etiqueta)).icono"
+                :color="estiloKpi(String(etiqueta)).color"
                 :valor="valor"
-                :icono="ICONO_KPI[etiqueta] ?? HelpCircle"
-                :descripcion="DESCRIPCION_KPI[etiqueta]"
+                :etiqueta="estiloKpi(String(etiqueta)).texto"
+                :title="DESCRIPCION_KPI[etiqueta]"
             />
+        </div>
+
+        <div
+            v-if="f.tab === 'entregas' && loMasEntregado.length"
+            class="flex flex-col gap-2"
+        >
+            <h2 class="text-base font-semibold">Lo que más se entregó</h2>
+            <ListaFilas>
+                <li
+                    v-for="a in loMasEntregado"
+                    :key="etiquetaTopActivo(a)"
+                    class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5 text-sm"
+                >
+                    <FichaIcono
+                        :icono="estiloActivo(a.activo).icono"
+                        :color="estiloActivo(a.activo).color"
+                    />
+                    <div class="min-w-0 flex-1 sm:w-52 sm:flex-none">
+                        <p class="leading-snug font-semibold break-words">
+                            {{ a.activo }}
+                        </p>
+                        <p v-if="a.talla" class="text-muted-foreground text-xs">
+                            Talla {{ a.talla }}
+                        </p>
+                    </div>
+                    <div
+                        class="bg-muted order-last h-3 w-full overflow-hidden rounded-full sm:order-none sm:w-auto sm:flex-1"
+                        aria-hidden="true"
+                    >
+                        <div
+                            class="h-full rounded-full"
+                            :style="{
+                                width: `${(a.piezas / mayorEntregado) * 100}%`,
+                                backgroundColor: estiloActivo(a.activo).color,
+                            }"
+                        />
+                    </div>
+                    <b class="min-w-8 text-right tabular-nums"
+                        >{{ formatoNumero(a.piezas)
+                        }}<span class="sr-only"> piezas</span></b
+                    >
+                </li>
+            </ListaFilas>
         </div>
 
         <div
@@ -526,16 +624,12 @@ const seriesRiesgoDesabasto = computed(() => [
             <Card v-if="comparativa" class="min-w-0 lg:col-span-2">
                 <CardHeader>
                     <CardTitle class="text-base"
-                        >Entregas vs devoluciones (piezas)</CardTitle
-                    >
-                    <CardDescription
-                        >Piezas entregadas comparadas contra piezas devueltas,
-                        agrupadas por
+                        >Entregas vs devoluciones (piezas por
                         {{
                             comparativa.granularidad === 'mensual'
                                 ? 'mes'
                                 : 'día'
-                        }}</CardDescription
+                        }})</CardTitle
                     >
                 </CardHeader>
                 <CardContent>
@@ -561,11 +655,6 @@ const seriesRiesgoDesabasto = computed(() => [
                     <CardTitle class="text-base"
                         >Top activos entregados</CardTitle
                     >
-                    <CardDescription
-                        >Por cantidad de piezas, no por número de líneas de
-                        detalle — con variante/talla cuando
-                        aplica</CardDescription
-                    >
                 </CardHeader>
                 <CardContent>
                     <VueApexCharts
@@ -590,10 +679,6 @@ const seriesRiesgoDesabasto = computed(() => [
                     <CardTitle class="text-base"
                         >Piezas entregadas por sucursal</CardTitle
                     >
-                    <CardDescription
-                        >Sólo sucursales con entregas reales en el periodo y
-                        empresa filtrados</CardDescription
-                    >
                 </CardHeader>
                 <CardContent>
                     <VueApexCharts
@@ -615,10 +700,6 @@ const seriesRiesgoDesabasto = computed(() => [
             <Card v-if="totalUnidades > 0" class="min-w-0">
                 <CardHeader>
                     <CardTitle class="text-base">Unidades por estado</CardTitle>
-                    <CardDescription
-                        >Unidades de seguimiento individual — nunca mezcladas
-                        con las piezas por cantidad</CardDescription
-                    >
                 </CardHeader>
                 <CardContent>
                     <VueApexCharts
@@ -643,10 +724,6 @@ const seriesRiesgoDesabasto = computed(() => [
                     <CardTitle class="text-base"
                         >Disponible por almacén</CardTitle
                     >
-                    <CardDescription
-                        >Piezas disponibles por almacén en el alcance
-                        filtrado</CardDescription
-                    >
                 </CardHeader>
                 <CardContent>
                     <VueApexCharts
@@ -669,10 +746,6 @@ const seriesRiesgoDesabasto = computed(() => [
             >
                 <CardHeader>
                     <CardTitle class="text-base">Riesgo de desabasto</CardTitle>
-                    <CardDescription
-                        >Top por mayor faltante (mínimo − disponible) entre lo
-                        sin existencias y lo bajo mínimo</CardDescription
-                    >
                 </CardHeader>
                 <CardContent>
                     <VueApexCharts
@@ -697,7 +770,8 @@ const seriesRiesgoDesabasto = computed(() => [
                 (graficas.top_activos?.length ?? 0) === 0
             "
             titulo="Sin gráficas disponibles"
-            descripcion="No hay entregas ni devoluciones que graficar con los filtros actuales."
+            :icono="PackageCheck"
+            :color="COLOR.morado"
         />
 
         <div

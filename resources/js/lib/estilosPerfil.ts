@@ -1,15 +1,23 @@
 import {
+    BriefcaseBusiness,
+    Eye,
+    Factory,
     Footprints,
     Glasses,
     Hand,
     HardHat,
+    KeyRound,
     Laptop,
     Monitor,
     Package,
     Radio,
+    ShieldCheck,
     Shirt,
     Smartphone,
     Truck,
+    UserRound,
+    Users,
+    Warehouse,
     Wrench,
     createLucideIcon,
 } from '@lucide/vue';
@@ -70,11 +78,14 @@ const ACTIVOS: [RegExp, EstiloActivo][] = [
     ],
 ];
 
-export function estiloActivo(nombre: string): EstiloActivo {
-    const limpio = nombre
+const limpiar = (texto: string): string =>
+    texto
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase();
+
+export function estiloActivo(nombre: string): EstiloActivo {
+    const limpio = limpiar(nombre);
 
     return (
         ACTIVOS.find(([patron]) => patron.test(limpio))?.[1] ?? {
@@ -82,4 +93,80 @@ export function estiloActivo(nombre: string): EstiloActivo {
             color: COLOR.neutro,
         }
     );
+}
+
+const CATALOGO: [RegExp, EstiloActivo][] = [
+    [/prenda|superior|abrigo|ropa/, { icono: Shirt, color: COLOR.azul }],
+    [/inferior/, { icono: Pantalon, color: COLOR.verde }],
+    [/accesorio|proteccion/, { icono: HardHat, color: COLOR.ambar }],
+    [/computo/, { icono: Laptop, color: COLOR.morado }],
+];
+
+/** Tipos y categorías: mismo dibujo que los activos que agrupan. */
+export function estiloCatalogo(nombre: string): EstiloActivo {
+    const limpio = limpiar(nombre);
+
+    return (
+        CATALOGO.find(([patron]) => patron.test(limpio))?.[1] ??
+        estiloActivo(nombre)
+    );
+}
+
+const AREAS: [RegExp, Component][] = [
+    [/almacen|inventario/, Warehouse],
+    [/logistica|transporte|reparto/, Truck],
+    [/mantenimiento|taller/, Wrench],
+    [/produccion|planta|manufactura/, Factory],
+    [/sistemas|tecnologia/, Laptop],
+    [/administra|finanzas|contab|direccion|juridic/, BriefcaseBusiness],
+];
+
+export function iconoArea(nombre: string): Component {
+    const limpio = limpiar(nombre);
+
+    return AREAS.find(([patron]) => patron.test(limpio))?.[1] ?? Users;
+}
+
+const ROTACION = [
+    COLOR.azul,
+    COLOR.verde,
+    COLOR.terracota,
+    COLOR.morado,
+    COLOR.ambar,
+    COLOR.turquesa,
+    COLOR.rosa,
+];
+
+/** Color estable para un nombre (persona, empresa, área): siempre el mismo. */
+export function colorDe(texto: string | null | undefined): string {
+    let suma = 7;
+    for (const letra of texto ?? '') {
+        suma = (suma * 31 + letra.charCodeAt(0)) >>> 0;
+    }
+
+    return ROTACION[suma % ROTACION.length];
+}
+
+export type NivelExistencia = 'agotado' | 'bajo' | 'normal';
+
+export function nivelExistencia(
+    cantidad: number,
+    minimo: number,
+): NivelExistencia {
+    if (cantidad <= 0) return 'agotado';
+
+    return cantidad <= minimo ? 'bajo' : 'normal';
+}
+
+const ICONOS_ROL: Record<string, Component> = {
+    superadministrador: ShieldCheck,
+    administrador: BriefcaseBusiness,
+    supervisor: Eye,
+    encargado: Warehouse,
+    colaborador: UserRound,
+};
+
+/** Dibujo de cada rol base; los personalizados llevan una llave. */
+export function iconoRol(nombre: string): Component {
+    return ICONOS_ROL[nombre] ?? KeyRound;
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import CampoEspecificacionUnidad from '@/components/sistema/CampoEspecificacionUnidad.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { Plus } from '@lucide/vue';
+import { Boxes, Plus, QrCode } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AyudaTooltip from '@/components/sistema/AyudaTooltip.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
@@ -9,6 +9,7 @@ import CapturaEvidencia from '@/components/sistema/CapturaEvidencia.vue';
 import EncabezadoPagina from '@/components/sistema/EncabezadoPagina.vue';
 import SubidaArchivo from '@/components/sistema/SubidaArchivo.vue';
 import InputError from '@/components/InputError.vue';
+import OpcionDibujo from '@/components/sistema/visual/OpcionDibujo.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -33,6 +34,7 @@ import {
     ayudaIdentificadores,
     exigeSeguimientoIndividual,
 } from '@/lib/perfilTecnicoUnidad';
+import { COLOR } from '@/lib/estilosPerfil';
 
 type OpcionTipo = { id: number; nombre: string };
 type OpcionCategoria = {
@@ -625,7 +627,6 @@ function enviar() {
     <div class="flex w-full flex-col gap-6 p-4">
         <EncabezadoPagina
             :titulo="esEdicion ? 'Editar activo' : 'Nuevo activo'"
-            descripcion="El activo pertenece a una empresa / razón social. Una PRENDA es un activo individual; un UNIFORME es un conjunto de prendas (módulo Uniformes / Conjuntos)."
         />
 
         <form class="grid gap-6 lg:grid-cols-2" @submit.prevent="enviar">
@@ -674,13 +675,6 @@ function enviar() {
                                 >Se generará automáticamente</span
                             >
                         </div>
-                        <p class="text-muted-foreground text-xs">
-                            {{
-                                esEdicion
-                                    ? 'Asignado al crear el activo; no se puede modificar.'
-                                    : 'Selecciona la empresa para ver el código que se asignará al guardar.'
-                            }}
-                        </p>
                     </div>
                     <div class="grid gap-1.5 sm:col-span-2">
                         <Label
@@ -719,12 +713,6 @@ function enviar() {
                             "
                             @crear="abrirDialogoCategoria"
                         />
-                        <p class="text-muted-foreground text-xs">
-                            Clasificación específica dentro del tipo. Ejemplo:
-                            Camisola, Laptop o Teléfono celular. Obligatoria: de
-                            ella dependen los datos técnicos y el tipo de
-                            control.
-                        </p>
                         <p
                             v-if="avisoCategoria"
                             class="text-xs text-amber-600 dark:text-amber-500"
@@ -778,10 +766,6 @@ function enviar() {
                         "
                         @crear="abrirDialogoTipo"
                     />
-                    <p class="text-muted-foreground text-xs">
-                        Clasificación general del activo. Ejemplo: Prenda,
-                        Equipo de cómputo o Dispositivo móvil.
-                    </p>
                     <p
                         v-if="tipoAutomatico && tipoSel"
                         class="text-xs text-emerald-700 dark:text-emerald-400"
@@ -802,29 +786,31 @@ function enviar() {
                         />
                     </Label>
                     <div class="flex flex-wrap gap-2">
-                        <label
+                        <OpcionDibujo
                             v-for="c in tiposControl"
                             :key="c.valor"
-                            class="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm"
-                            :class="
-                                form.tipo_control === c.valor
-                                    ? 'border-primary bg-primary/10'
-                                    : ''
+                            :icono="c.valor === 'individual' ? QrCode : Boxes"
+                            :color="
+                                c.valor === 'individual'
+                                    ? COLOR.morado
+                                    : COLOR.verde
                             "
+                            :texto="c.etiqueta"
+                            :marcada="form.tipo_control === c.valor"
                         >
                             <input
                                 v-model="form.tipo_control"
                                 type="radio"
+                                name="tipo_control"
                                 :value="c.valor"
                                 :disabled="
                                     individualObligatorio &&
                                     !esEdicion &&
                                     c.valor !== 'individual'
                                 "
-                                class="size-3.5"
+                                class="sr-only"
                             />
-                            {{ c.etiqueta }}
-                        </label>
+                        </OpcionDibujo>
                     </div>
                     <p
                         v-if="individualObligatorio && perfilTecnico"
@@ -844,10 +830,8 @@ function enviar() {
                 >
                     <p class="text-sm font-medium">Seguimiento individual</p>
                     <p class="text-muted-foreground mt-1 text-xs">
-                        Este activo no usa variantes / tallas: cada unidad es un
-                        objeto físico independiente. El sistema genera
-                        automáticamente el código de cada unidad al capturar la
-                        cantidad inicial abajo — nunca se captura a mano.
+                        Cada unidad lleva su propio código, que genera el
+                        sistema. No usa tallas.
                     </p>
                 </div>
 
@@ -859,10 +843,6 @@ function enviar() {
                             etiqueta="Ayuda sobre variantes / tallas"
                         />
                     </Label>
-                    <p class="text-muted-foreground text-xs">
-                        Marca las variantes que aplican a este activo. Un mouse
-                        o un cable no necesitan ninguna.
-                    </p>
 
                     <Input
                         v-if="tallasLocal.length > 8"

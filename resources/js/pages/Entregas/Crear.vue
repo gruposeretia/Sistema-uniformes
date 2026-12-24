@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { Calendar, ChevronLeft, ChevronRight, Plus, Trash2 } from '@lucide/vue';
+import {
+    Calendar,
+    ChevronLeft,
+    ChevronRight,
+    Plus,
+    Trash2,
+    UserRound,
+    Warehouse,
+} from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import AlertaProblemasMovil from '@/components/sistema/AlertaProblemasMovil.vue';
@@ -14,6 +22,7 @@ import CapturaEvidencia from '@/components/sistema/CapturaEvidencia.vue';
 import DocumentoIdentidadColaborador from '@/components/sistema/DocumentoIdentidadColaborador.vue';
 import EncabezadoPagina from '@/components/sistema/EncabezadoPagina.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import EscenaPasos from '@/components/sistema/visual/EscenaPasos.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -24,6 +33,7 @@ import {
     useReservaBorrador,
 } from '@/composables/useReservaBorrador';
 import { useDisponibilidadViva } from '@/composables/useDisponibilidadViva';
+import { COLOR } from '@/lib/estilosPerfil';
 import { fechaNegocio } from '@/lib/fecha';
 import {
     mensajeDisponibilidadInsuficiente,
@@ -337,6 +347,28 @@ const custodioActual = computed<CustodiaPropia | null>(() => {
         ? custodioEfectivo
         : null;
 });
+
+const escena = computed(() => [
+    esCustodia.value
+        ? {
+              icono: UserRound,
+              color: COLOR.morado,
+              texto: 'Sale de tu custodia',
+              detalle: custodioEfectivo?.nombre_completo,
+          }
+        : {
+              icono: Warehouse,
+              color: COLOR.ambar,
+              texto: almacenSel.value?.nombre ?? 'Sale del almacén',
+              detalle: empresaInventarioSel.value?.nombre_comercial,
+          },
+    {
+        icono: UserRound,
+        color: colaboradorSel.value ? COLOR.azul : null,
+        texto: colaboradorSel.value?.nombre_completo ?? 'Quién recibe',
+        detalle: sucursalSel.value?.nombre,
+    },
+]);
 
 /** Parámetro extra de los buscadores de custodia (revisión de servicio). */
 const paramContexto = props.contextoCambioServicio
@@ -1717,14 +1749,11 @@ onMounted(() => {
     <Head title="Nueva entrega" />
 
     <div class="flex w-full flex-col gap-6 p-4">
-        <EncabezadoPagina
-            titulo="Registrar entrega"
-            descripcion="Registrar y firmar son un solo proceso: la entrega no queda concluida hasta que el colaborador y el encargado firman la recepción."
-        />
+        <EncabezadoPagina titulo="Registrar entrega" />
 
         <!-- Origen de los bienes (según permisos efectivos del usuario) -->
         <section
-            v-if="ambosOrigenes"
+            v-if="ambosOrigenes || (origenes.almacen && redistribuirSinVinculo)"
             class="rounded-xl border p-4"
             aria-labelledby="titulo-origen"
         >
@@ -1750,25 +1779,37 @@ onMounted(() => {
                 >
                     <span class="font-medium">Desde un almacén</span>
                     <span class="text-muted-foreground mt-0.5 block text-xs">
-                        Salida de inventario: se descuenta del almacén elegido.
+                        Se descuenta del almacén.
                     </span>
                 </button>
                 <button
                     type="button"
                     role="radio"
                     :aria-checked="modo === 'custodia'"
-                    class="rounded-lg border p-3 text-left text-sm transition-colors"
+                    :disabled="!origenes.custodia"
+                    class="rounded-lg border p-3 text-left text-sm transition-colors disabled:cursor-not-allowed"
                     :class="
                         modo === 'custodia'
                             ? 'border-primary bg-primary/5'
-                            : 'hover:bg-muted/50'
+                            : origenes.custodia
+                              ? 'hover:bg-muted/50'
+                              : 'border-dashed'
                     "
                     @click="cambiarModo('custodia')"
                 >
-                    <span class="font-medium">Desde mi custodia</span>
+                    <span
+                        class="font-medium"
+                        :class="!origenes.custodia && 'text-muted-foreground'"
+                        >Desde mi custodia</span
+                    >
                     <span class="text-muted-foreground mt-0.5 block text-xs">
-                        Redistribuyes a otro colaborador lo que hoy tienes a tu
-                        cargo. No se descuenta del almacén.
+                        <template v-if="origenes.custodia">
+                            Entregas lo que hoy tienes a tu cargo.
+                        </template>
+                        <template v-else>
+                            Tu cuenta no está vinculada a una ficha de
+                            colaborador. Pide a un administrador que la vincule.
+                        </template>
                     </span>
                 </button>
             </div>
@@ -1794,24 +1835,18 @@ onMounted(() => {
             v-else-if="esCustodia && !sinOrigen"
             class="bg-muted/40 rounded-lg border p-3 text-sm"
         >
-            Estás
-            <span class="font-medium"
-                >redistribuyendo activos bajo tu custodia</span
-            >: sólo puedes entregar lo que hoy tienes a tu cargo. Cada entrega
-            reduce tu custodia y queda registrada a nombre del colaborador que
-            la recibe.
+            Sólo puedes entregar lo que hoy tienes a tu cargo; queda a nombre de
+            quien lo recibe.
         </p>
 
         <!-- Puede redistribuir pero su cuenta no representa a ninguna ficha -->
         <p
-            v-if="redistribuirSinVinculo"
+            v-if="redistribuirSinVinculo && !origenes.almacen"
             class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400"
         >
             Tu cuenta no está vinculada a una ficha de colaborador, así que no
-            puedes entregar desde tu custodia{{
-                origenes.almacen ? ' (sí desde un almacén)' : ''
-            }}. Pide a un administrador que vincule tu cuenta desde la ficha del
-            colaborador.
+            puedes entregar desde tu custodia. Pide a un administrador que
+            vincule tu cuenta desde la ficha del colaborador.
         </p>
 
         <!-- Indicador de pasos -->
@@ -1856,15 +1891,13 @@ onMounted(() => {
             <!-- ============ PASO 1 · Datos ============ -->
             <section
                 v-show="paso === 1"
-                class="grid gap-4 rounded-xl border p-4 sm:grid-cols-2"
+                class="grid items-start gap-4 rounded-xl border p-4 sm:grid-cols-2"
             >
-                <div class="sm:col-span-2">
-                    <h2 class="text-sm font-semibold">Destino de la entrega</h2>
-                    <p class="text-muted-foreground text-xs">
-                        A quién se entregan los bienes: su empresa, sucursal y
-                        colaborador.
-                    </p>
-                </div>
+                <EscenaPasos class="sm:col-span-2" :pasos="escena" />
+
+                <h2 class="text-sm font-semibold sm:col-span-2">
+                    Destino de la entrega
+                </h2>
 
                 <div class="grid gap-1.5">
                     <Label for="empresa">Empresa</Label>
@@ -1887,8 +1920,7 @@ onMounted(() => {
                         v-if="esCustodia && !empresaFijaPorContexto"
                         class="text-muted-foreground text-xs"
                     >
-                        Empresa que recibe. Puede ser cualquiera de tus empresas
-                        autorizadas: los bienes salen de tu custodia.
+                        Empresa que recibe.
                     </p>
                     <InputError :message="erroresLaxos['empresa_id']" />
                 </div>
@@ -1967,8 +1999,7 @@ onMounted(() => {
                     >
                         <template v-if="!colaboradorSel">
                             <span class="text-muted-foreground">
-                                Selecciona un colaborador para ver su servicio
-                                operativo vigente.
+                                Elige primero al colaborador.
                             </span>
                         </template>
                         <template v-else-if="servicioActualColab">
@@ -1977,9 +2008,7 @@ onMounted(() => {
                                 {{ servicioActualColab.nombre }}
                             </p>
                             <p class="text-muted-foreground mt-0.5 text-xs">
-                                Se toma automáticamente del servicio vigente del
-                                colaborador y no puede cambiarse aquí. Para
-                                reasignarlo, usa «Cambiar servicio» en su ficha.
+                                Se cambia desde la ficha del colaborador.
                             </p>
                         </template>
                         <template v-else>
@@ -1987,8 +2016,7 @@ onMounted(() => {
                                 Sin servicio operativo asignado
                             </p>
                             <p class="text-muted-foreground mt-0.5 text-xs">
-                                Esta entrega se registrará sin servicio de
-                                destino (personal administrativo o interno).
+                                La entrega se registra sin servicio.
                             </p>
                         </template>
                     </div>
@@ -2004,20 +2032,13 @@ onMounted(() => {
                             class="text-muted-foreground size-4 shrink-0"
                         />
                         <span class="font-medium">{{ fechaNegocio(hoy) }}</span>
-                        <span class="text-muted-foreground text-xs"
-                            >· Fecha asignada automáticamente</span
-                        >
                     </div>
                     <InputError :message="form.errors.fecha_entrega" />
                 </div>
 
-                <div class="border-t pt-4 sm:col-span-2">
-                    <h2 class="text-sm font-semibold">Origen de los bienes</h2>
-                    <p class="text-muted-foreground text-xs">
-                        De dónde salen los bienes. Nunca cambian de empresa
-                        propietaria al entregarse.
-                    </p>
-                </div>
+                <h2 class="border-t pt-4 text-sm font-semibold sm:col-span-2">
+                    Origen de los bienes
+                </h2>
 
                 <div v-if="esCustodia" class="grid gap-1.5">
                     <Label>Custodia de origen</Label>
@@ -2030,11 +2051,6 @@ onMounted(() => {
                                 Tu custodia ·
                                 {{ custodioActual.nombre_completo }}
                             </p>
-                            <p class="text-muted-foreground mt-0.5 text-xs">
-                                Sólo se ofrecen los activos que hoy tienes a tu
-                                cargo; la empresa y sucursal de arriba son el
-                                destino.
-                            </p>
                         </template>
                         <span v-else class="text-muted-foreground">
                             Selecciona la empresa destino.
@@ -2044,7 +2060,15 @@ onMounted(() => {
                 </div>
 
                 <div v-if="!esCustodia" class="grid gap-1.5">
-                    <Label for="empresa-inventario">Empresa propietaria</Label>
+                    <div class="flex items-center gap-1">
+                        <Label for="empresa-inventario"
+                            >Empresa propietaria</Label
+                        >
+                        <AyudaTooltip
+                            texto="Dueña del inventario del que salen los bienes. Puede ser distinta de la empresa del colaborador y no cambia al entregarse."
+                            etiqueta="Ayuda sobre la empresa propietaria"
+                        />
+                    </div>
                     <BuscadorAsync
                         id="empresa-inventario"
                         :model-value="empresaInventarioSel"
@@ -2062,10 +2086,6 @@ onMounted(() => {
                                 )
                         "
                     />
-                    <p class="text-muted-foreground text-xs">
-                        Dueña del inventario del que salen los bienes. Puede ser
-                        distinta de la empresa del colaborador.
-                    </p>
                     <InputError
                         :message="erroresLaxos['empresa_inventario_id']"
                     />
@@ -2171,10 +2191,7 @@ onMounted(() => {
                                 Artículos por cantidad
                             </h2>
                             <p class="text-muted-foreground mt-0.5 text-xs">
-                                Para prendas u otros artículos controlados por
-                                existencias. Selecciona el artículo, la talla o
-                                variante cuando aplique y la cantidad a
-                                entregar.
+                                Prendas y artículos por pieza.
                             </p>
                         </div>
                         <Button
@@ -2406,10 +2423,8 @@ onMounted(() => {
                                 Equipos y unidades identificadas
                             </h2>
                             <p class="text-muted-foreground mt-0.5 text-xs">
-                                Para equipos u otros activos con seguimiento
-                                individual mediante un código o identificador
-                                único, como computadoras, celulares o
-                                herramientas. Aquí eliges una unidad específica.
+                                Equipos con código propio, como computadoras o
+                                celulares.
                             </p>
                         </div>
                         <Button
@@ -2571,9 +2586,8 @@ onMounted(() => {
                         <div class="min-w-0">
                             <h2 class="text-sm font-semibold">Conjuntos</h2>
                             <p class="text-muted-foreground mt-0.5 text-xs">
-                                Para kits o grupos de artículos que se entregan
-                                juntos, como un uniforme completo o un kit de
-                                equipo.
+                                Artículos que se entregan juntos, como un
+                                uniforme completo.
                             </p>
                         </div>
                         <Button

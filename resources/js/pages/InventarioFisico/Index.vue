@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
 import { fechaHora } from '@/lib/fecha';
+import { COLOR } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada } from '@/types/sistema';
 
 type Ronda = {
@@ -125,10 +126,7 @@ const vista = useVistaPreferida('inventario-fisico', 'cards');
     <Head title="Inventario físico" />
 
     <div class="flex w-full flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Inventario físico"
-            descripcion="Rondas de corte físico por escaneo de QR: recorres las instalaciones, escaneas cada unidad identificada y el sistema compara lo encontrado contra lo que tiene registrado. Es un módulo de verificación: no mueve stock ni cambia asignaciones."
-        >
+        <EncabezadoPagina titulo="Inventario físico">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/inventarios-fisicos/exportar"
@@ -199,14 +197,15 @@ const vista = useVistaPreferida('inventario-fisico', 'cards');
 
         <EstadoVacio
             v-if="!rondas.data.length"
-            titulo="Todavía no hay rondas de inventario físico"
+            titulo="Aún no hay rondas"
+            :icono="ScanLine"
+            :color="COLOR.ambar"
             :descripcion="
                 hayFiltros
                     ? 'Ninguna ronda coincide con la búsqueda o los filtros.'
-                    : 'Inicia una ronda para comparar físicamente las unidades identificadas de una empresa contra lo registrado en el sistema.'
+                    : undefined
             "
         >
-            <template #icono><ScanLine class="size-6" /></template>
         </EstadoVacio>
 
         <div

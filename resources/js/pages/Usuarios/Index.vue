@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Plus, Search, X } from '@lucide/vue';
+import { Plus, Search, Users, X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import BotonEditar from '@/components/sistema/BotonEditar.vue';
 import BotonEliminar from '@/components/sistema/BotonEliminar.vue';
 import BotonesExportar from '@/components/sistema/BotonesExportar.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
 import EncabezadoPagina from '@/components/sistema/EncabezadoPagina.vue';
+import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import Paginacion from '@/components/sistema/Paginacion.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import FilaVisual from '@/components/sistema/visual/FilaVisual.vue';
+import Iniciales from '@/components/sistema/visual/Iniciales.vue';
+import ListaFilas from '@/components/sistema/visual/ListaFilas.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -22,6 +26,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { COLOR, colorDe } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada, Paginado } from '@/types/sistema';
 
 type Usuario = {
@@ -180,10 +185,7 @@ function confirmarEstado(): void {
     <Head title="Usuarios" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Usuarios"
-            descripcion="Cuentas de acceso al sistema. El registro público está deshabilitado. Usa el buscador y los filtros para administrar grandes volúmenes de cuentas."
-        >
+        <EncabezadoPagina titulo="Usuarios">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/usuarios/exportar"
@@ -264,12 +266,19 @@ function confirmarEstado(): void {
             </div>
         </div>
 
-        <p
+        <EstadoVacio
             v-if="!usuarios.data.length"
-            class="text-muted-foreground rounded-xl border p-8 text-center text-sm"
+            :icono="Users"
+            :color="COLOR.azul"
+            titulo="No hay usuarios para mostrar"
+            descripcion="Ningún usuario coincide con la búsqueda o los filtros aplicados."
         >
-            Ningún usuario coincide con la búsqueda o los filtros aplicados.
-        </p>
+            <template v-if="hayFiltrosActivos" #acciones>
+                <Button variant="outline" @click="limpiarFiltros">
+                    <X class="size-4" /> Limpiar filtros
+                </Button>
+            </template>
+        </EstadoVacio>
 
         <div
             v-else-if="vista === 'cards'"
@@ -337,74 +346,67 @@ function confirmarEstado(): void {
             </div>
         </div>
 
-        <div v-else class="overflow-x-auto rounded-xl border">
-            <table class="w-full min-w-[760px] text-sm">
-                <thead class="bg-muted/50 text-muted-foreground text-left">
-                    <tr>
-                        <th class="px-3 py-2 font-medium">Nombre</th>
-                        <th class="px-3 py-2 font-medium">Correo</th>
-                        <th class="px-3 py-2 font-medium">Roles</th>
-                        <th class="px-3 py-2 font-medium">Empresas</th>
-                        <th class="px-3 py-2 font-medium">Estado</th>
-                        <th class="px-3 py-2"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="u in usuarios.data"
-                        :key="u.id"
-                        class="hover:bg-muted/40 border-t transition-colors"
+        <ListaFilas v-else>
+            <FilaVisual
+                v-for="u in usuarios.data"
+                :key="u.id"
+                :titulo="u.name"
+                :detalle="u.email"
+                class="hover:bg-muted/40"
+            >
+                <template #inicio>
+                    <Iniciales :nombre="u.name" :lado="2.6" />
+                </template>
+                <template v-if="!u.activo || !u.verificado" #insignia>
+                    <Badge v-if="!u.activo" variant="secondary"
+                        >Eliminado</Badge
                     >
-                        <td class="px-3 py-2">{{ u.name }}</td>
-                        <td class="px-3 py-2">
-                            {{ u.email }}
-                            <Badge
-                                v-if="!u.verificado"
-                                variant="secondary"
-                                class="ml-1 text-amber-600"
-                                >sin verificar</Badge
-                            >
-                        </td>
-                        <td class="px-3 py-2">
-                            <span
-                                v-for="r in u.roles"
-                                :key="r"
-                                class="bg-muted mr-1 rounded px-1.5 py-0.5 text-[11px] capitalize"
-                                >{{ r }}</span
-                            >
-                        </td>
-                        <td class="text-muted-foreground px-3 py-2">
-                            {{ u.empresas.join(', ') || '—' }}
-                        </td>
-                        <td class="px-3 py-2">
-                            <Badge
-                                :variant="u.activo ? 'success' : 'secondary'"
-                                >{{ u.activo ? 'Activo' : 'Eliminado' }}</Badge
-                            >
-                        </td>
-                        <td class="px-3 py-2 text-right">
-                            <div class="flex flex-wrap justify-end gap-2">
-                                <BotonEditar
-                                    :href="`/usuarios/${u.id}/editar`"
-                                />
-                                <BotonEliminar
-                                    v-if="u.puedeCambiarEstado && u.activo"
-                                    @click="toggle(u)"
-                                />
-                                <Button
-                                    v-else-if="u.puedeCambiarEstado"
-                                    variant="outline"
-                                    size="sm"
-                                    @click="toggle(u)"
-                                >
-                                    Restaurar
-                                </Button>
-                            </div>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+                    <Badge
+                        v-if="!u.verificado"
+                        variant="secondary"
+                        class="text-amber-700 dark:text-amber-400"
+                        >Correo sin verificar</Badge
+                    >
+                </template>
+                <template #datos>
+                    <span class="text-foreground capitalize lg:w-32">{{
+                        u.roles.join(', ') || 'Sin rol'
+                    }}</span>
+                    <ul
+                        v-if="u.empresas.length"
+                        class="flex flex-wrap gap-1 lg:w-48"
+                        aria-label="Empresas"
+                    >
+                        <li
+                            v-for="emp in u.empresas"
+                            :key="emp"
+                            class="vs-tono max-w-full rounded-md px-2 py-0.5 text-xs font-semibold break-words"
+                            :style="{ '--color': colorDe(emp) }"
+                        >
+                            {{ emp }}
+                        </li>
+                    </ul>
+                    <span v-else class="text-xs lg:w-48"
+                        >Sin empresas asignadas</span
+                    >
+                </template>
+                <template #acciones>
+                    <BotonEditar :href="`/usuarios/${u.id}/editar`" />
+                    <BotonEliminar
+                        v-if="u.puedeCambiarEstado && u.activo"
+                        @click="toggle(u)"
+                    />
+                    <Button
+                        v-else-if="u.puedeCambiarEstado"
+                        variant="outline"
+                        size="sm"
+                        @click="toggle(u)"
+                    >
+                        Restaurar
+                    </Button>
+                </template>
+            </FilaVisual>
+        </ListaFilas>
 
         <Paginacion :links="usuarios.links" :total="usuarios.total" />
 

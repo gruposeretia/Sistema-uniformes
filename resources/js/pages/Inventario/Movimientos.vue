@@ -13,10 +13,13 @@ import {
     Warehouse,
     type LucideIcon,
 } from '@lucide/vue';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import BotonesExportar from '@/components/sistema/BotonesExportar.vue';
+import BotonVer from '@/components/sistema/BotonVer.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
 import { Button } from '@/components/ui/button';
+import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
+import { COLOR, estiloActivo } from '@/lib/estilosPerfil';
 import { fechaHora } from '@/lib/fecha';
 import { claseCambio, textoCambio } from '@/lib/movimientoInventario';
 import type { CustodiaMovimiento } from '@/lib/movimientoInventario';
@@ -26,6 +29,9 @@ import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import Paginacion from '@/components/sistema/Paginacion.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import FilaVisual from '@/components/sistema/visual/FilaVisual.vue';
+import Iniciales from '@/components/sistema/visual/Iniciales.vue';
+import ListaFilas from '@/components/sistema/visual/ListaFilas.vue';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
 import type { EmpresaAutorizada, Paginado } from '@/types/sistema';
 
@@ -152,16 +158,52 @@ function fecha(iso: string) {
 // Tabla ↔ Cards: misma query, paginación y filtros; sólo cambia la
 // representación. Preferencia recordada por dispositivo.
 const vista = useVistaPreferida('movimientos', 'tabla');
+
+/** El número lleva signo sólo si de verdad cambió el stock. */
+function signo(m: Movimiento): string {
+    if (m.direccion !== 'entrada' && m.direccion !== 'salida') {
+        return String(m.cantidad);
+    }
+
+    return textoCambio(m.direccion, m.cantidad);
+}
+
+function detalleDe(m: Movimiento): string {
+    return [
+        m.tipo_etiqueta,
+        m.unidad_codigo,
+        m.custodia
+            ? `de ${m.custodia.origen ?? '—'} a ${m.custodia.destino ?? '—'}`
+            : null,
+    ]
+        .filter(Boolean)
+        .join(', ');
+}
+
+/** Eventos por día, en la zona del sistema y en el orden en que llegan. */
+const porDia = computed(() => {
+    const dias = new Map<string, Movimiento[]>();
+    for (const x of props.movimientos.data) {
+        const dia = fechaHora(x.ocurrido_en, {
+            dateStyle: 'full',
+            timeStyle: undefined,
+        });
+        dias.set(dia, [...(dias.get(dia) ?? []), x]);
+    }
+
+    return [...dias].map(([dia, filas]) => ({ dia, filas }));
+});
+
+function hora(iso: string): string {
+    return fechaHora(iso, { dateStyle: undefined, timeStyle: 'short' });
+}
 </script>
 
 <template>
     <Head title="Movimientos de inventario" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Movimientos de inventario"
-            descripcion="Historial técnico completo: entradas, ajustes, entregas, devoluciones y traspasos. Para ver sólo traspasos, usa Traspasos de inventario."
-        >
+        <EncabezadoPagina titulo="Movimientos de inventario">
             <template #acciones>
                 <div class="flex flex-wrap items-center gap-2">
                     <Button variant="outline" as-child size="sm">
@@ -220,7 +262,8 @@ const vista = useVistaPreferida('movimientos', 'tabla');
         <EstadoVacio
             v-if="!movimientos.data.length"
             titulo="Sin movimientos"
-            descripcion="No hay movimientos que coincidan con los filtros."
+            :icono="ArrowLeftRight"
+            :color="COLOR.azul"
         />
 
         <div
@@ -323,75 +366,70 @@ const vista = useVistaPreferida('movimientos', 'tabla');
             </Link>
         </div>
 
-        <div v-else class="overflow-x-auto rounded-xl border">
-            <table class="w-full min-w-[820px] text-sm">
-                <thead class="bg-muted/50 text-muted-foreground text-left">
-                    <tr>
-                        <th class="px-3 py-2 font-medium">Fecha</th>
-                        <th class="px-3 py-2 font-medium">Tipo</th>
-                        <th class="px-3 py-2 font-medium">Almacén</th>
-                        <th class="px-3 py-2 font-medium">Activo / Variante</th>
-                        <th class="px-3 py-2 text-right font-medium">Cambio</th>
-                        <th class="px-3 py-2 text-right font-medium">
-                            Antes → Después
-                        </th>
-                        <th class="px-3 py-2 font-medium">Usuario</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="m in movimientos.data"
+        <template v-else>
+            <div v-for="d in porDia" :key="d.dia" class="flex flex-col gap-2">
+                <h2 class="text-sm font-semibold first-letter:uppercase">
+                    {{ d.dia }}
+                </h2>
+                <ListaFilas>
+                    <FilaVisual
+                        v-for="m in d.filas"
                         :key="m.id"
-                        class="border-t"
+                        :titulo="
+                            [m.activo, m.talla].filter(Boolean).join(' ') ||
+                            'Sin activo'
+                        "
+                        :detalle="detalleDe(m)"
                     >
-                        <td
-                            class="text-muted-foreground px-3 py-2 whitespace-nowrap"
-                        >
-                            {{ fecha(m.ocurrido_en) }}
-                        </td>
-                        <td class="px-3 py-2">
-                            {{ m.tipo_etiqueta }}
+                        <template #inicio>
                             <span
-                                v-if="m.custodia"
-                                class="text-muted-foreground block text-xs"
-                                >{{ m.custodia.origen ?? '—' }} →
-                                {{ m.custodia.destino ?? '—' }}</span
+                                class="w-12 shrink-0 text-center text-lg font-bold tabular-nums"
+                                :class="claseCambio(m.direccion)"
+                                >{{ signo(m) }}</span
                             >
-                        </td>
-                        <td class="px-3 py-2">
-                            {{ m.almacen ?? '—' }}
-                            <span
-                                v-if="m.sucursal"
-                                class="text-muted-foreground text-xs"
-                                >· {{ m.sucursal }}</span
-                            >
-                        </td>
-                        <td class="px-3 py-2">
-                            {{ m.activo }}
-                            <span class="text-muted-foreground"
-                                >· {{ m.talla }}</span
-                            >
-                        </td>
-                        <td
-                            class="px-3 py-2 text-right font-medium"
-                            :class="claseCambio(m.direccion)"
-                        >
-                            {{ textoCambio(m.direccion, m.cantidad) }}
-                        </td>
-                        <td class="text-muted-foreground px-3 py-2 text-right">
-                            <template v-if="m.afecta_stock">
-                                {{ m.existencia_anterior }} →
-                                {{ m.existencia_resultante }}
-                            </template>
-                            <span v-else class="text-xs">No aplica</span>
-                        </td>
-                        <td class="text-muted-foreground px-3 py-2">
-                            {{ m.realizado_por ?? '—' }}
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+                            <FichaIcono
+                                :icono="estiloActivo(m.activo ?? '').icono"
+                                :color="estiloActivo(m.activo ?? '').color"
+                            />
+                        </template>
+                        <template #datos>
+                            <span class="text-xs break-words lg:w-40">
+                                {{ m.almacen ?? 'Sin almacén' }}
+                                <template v-if="m.sucursal"
+                                    >, {{ m.sucursal }}</template
+                                >
+                            </span>
+                            <span class="lg:w-36">
+                                <template v-if="m.afecta_stock">
+                                    Había {{ m.existencia_anterior }}, quedan
+                                    <b class="text-foreground">{{
+                                        m.existencia_resultante
+                                    }}</b>
+                                </template>
+                                <template v-else>Sin cambio de stock</template>
+                            </span>
+                            <span class="flex items-center gap-2 lg:w-44">
+                                <Iniciales
+                                    :nombre="m.realizado_por ?? 'Sistema'"
+                                    :lado="1.6"
+                                />
+                                <span class="min-w-0 text-xs break-words">
+                                    {{ m.realizado_por ?? 'Sistema' }}
+                                    <span class="block whitespace-nowrap">{{
+                                        hora(m.ocurrido_en)
+                                    }}</span>
+                                </span>
+                            </span>
+                        </template>
+                        <template #acciones>
+                            <BotonVer
+                                :href="`/inventario/movimientos/${m.id}`"
+                            />
+                        </template>
+                    </FilaVisual>
+                </ListaFilas>
+            </div>
+        </template>
 
         <Paginacion :links="movimientos.links" :total="movimientos.total" />
     </div>

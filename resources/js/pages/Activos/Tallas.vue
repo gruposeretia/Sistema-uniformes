@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { ArrowDown, ArrowUp, GripVertical, Plus } from '@lucide/vue';
+import { ArrowLeft, ArrowRight, Plus, Ruler } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import BotonEditar from '@/components/sistema/BotonEditar.vue';
 import BotonEliminar from '@/components/sistema/BotonEliminar.vue';
@@ -19,6 +19,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { COLOR } from '@/lib/estilosPerfil';
+import '../../../css/visual.css';
 
 type Talla = {
     id: number;
@@ -119,7 +121,7 @@ function mover(indice: number, delta: number) {
     guardarOrden(copia);
 }
 
-// Arrastrar y soltar (además de ↑/↓, que siguen siendo el camino accesible
+// Arrastrar y soltar (además de los botones ←/→, que siguen siendo el camino accesible
 // por teclado): sólo activo cuando `puedeReordenar` (sin filtro de búsqueda,
 // igual que los botones).
 const indiceArrastrado = ref<number | null>(null);
@@ -146,10 +148,7 @@ watch(
     <Head title="Variantes / tallas" />
 
     <div class="flex w-full flex-col gap-5 p-4">
-        <EncabezadoPagina
-            titulo="Variantes / tallas"
-            descripcion="Catálogo compartido de la plataforma: cada variante (XS, S, M, L; 28, 30; 36R; Unitalla…) existe una sola vez y está disponible para todas las empresas por igual. «Sin variante» no es una fila: un activo que no usa tallas se controla sin variante automáticamente."
-        >
+        <EncabezadoPagina titulo="Variantes / tallas">
             <template #acciones>
                 <Button v-if="puedeAdministrar" @click="dialogoNueva = true">
                     <Plus class="size-4" /> Nueva variante / talla
@@ -169,22 +168,26 @@ watch(
             v-if="lista.length > 6 && buscar.trim()"
             class="text-muted-foreground -mt-3 text-xs"
         >
-            El reordenamiento (arrastrar o ↑ / ↓) se desactiva mientras filtras.
-            Limpia la búsqueda para reordenar.
+            Limpia la búsqueda para cambiar el orden.
         </p>
 
         <EstadoVacio
             v-if="!lista.length"
             titulo="Aún no hay variantes"
-            descripcion="Crea la primera variante / talla. Si un activo no usa tallas (un mouse, un cable), no necesitas crear nada: se controla sin variante automáticamente."
+            :icono="Ruler"
+            :color="COLOR.azul"
         />
 
-        <ul v-else class="flex flex-col gap-2">
+        <ul v-else class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
             <li
                 v-for="(t, i) in filtradas"
                 :key="t.id"
-                class="rounded-xl border p-3"
-                :class="{ 'opacity-50': indiceArrastrado === i }"
+                class="relative flex min-w-0 flex-col rounded-xl border p-3 text-center"
+                :class="[
+                    indiceArrastrado === i && 'opacity-50',
+                    puedeReordenar && editando !== t.id && 'cursor-grab',
+                    editando === t.id && 'col-span-2',
+                ]"
                 :draggable="puedeReordenar"
                 @dragstart="indiceArrastrado = i"
                 @dragend="indiceArrastrado = null"
@@ -222,71 +225,60 @@ watch(
                 </template>
 
                 <template v-else>
-                    <div class="flex items-start gap-2">
-                        <div
-                            v-if="puedeReordenar"
-                            class="flex shrink-0 flex-col items-center pt-0.5"
+                    <p
+                        class="vs-texto px-1 text-3xl leading-tight font-bold break-words"
+                        :style="{ '--color': COLOR.azul }"
+                    >
+                        {{ t.valor }}
+                    </p>
+                    <p class="text-muted-foreground mb-2 text-xs">
+                        {{ t.activos_count }}
+                        {{ t.activos_count === 1 ? 'activo' : 'activos' }}
+                    </p>
+                    <Badge
+                        v-if="!t.activa"
+                        variant="outline"
+                        class="mx-auto mb-2 text-xs"
+                    >
+                        Eliminada
+                    </Badge>
+                    <div
+                        v-if="puedeReordenar"
+                        class="mb-2 flex justify-center gap-1"
+                    >
+                        <button
+                            type="button"
+                            class="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex size-9 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30"
+                            :disabled="i === 0"
+                            :aria-label="`Mover ${t.valor} antes`"
+                            :title="`Mover ${t.valor} antes`"
+                            @click="mover(i, -1)"
                         >
-                            <GripVertical
-                                class="text-muted-foreground/60 size-4 cursor-grab"
-                                aria-hidden="true"
-                            />
-                            <button
-                                type="button"
-                                class="text-muted-foreground hover:text-foreground disabled:opacity-30"
-                                :disabled="i === 0"
-                                :aria-label="`Mover ${t.valor} arriba`"
-                                :title="`Mover ${t.valor} arriba`"
-                                @click="mover(i, -1)"
-                            >
-                                <ArrowUp class="size-4" />
-                            </button>
-                            <button
-                                type="button"
-                                class="text-muted-foreground hover:text-foreground disabled:opacity-30"
-                                :disabled="i === filtradas.length - 1"
-                                :aria-label="`Mover ${t.valor} abajo`"
-                                :title="`Mover ${t.valor} abajo`"
-                                @click="mover(i, 1)"
-                            >
-                                <ArrowDown class="size-4" />
-                            </button>
-                        </div>
-
-                        <div class="min-w-0 flex-1">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="font-medium">{{ t.valor }}</span>
-                                <Badge
-                                    v-if="!t.activa"
-                                    variant="outline"
-                                    class="text-xs"
-                                >
-                                    Eliminada
-                                </Badge>
-                                <span class="text-muted-foreground text-xs">
-                                    Se usa en {{ t.activos_count }}
-                                    {{
-                                        t.activos_count === 1
-                                            ? 'activo'
-                                            : 'activos'
-                                    }}
-                                </span>
-                            </div>
-                        </div>
-
-                        <div
-                            v-if="puedeAdministrar"
-                            class="flex shrink-0 flex-wrap items-center gap-1.5"
+                            <ArrowLeft class="size-4" />
+                        </button>
+                        <button
+                            type="button"
+                            class="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex size-9 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none disabled:opacity-30"
+                            :disabled="i === filtradas.length - 1"
+                            :aria-label="`Mover ${t.valor} después`"
+                            :title="`Mover ${t.valor} después`"
+                            @click="mover(i, 1)"
                         >
-                            <BotonEditar
-                                etiqueta="Editar"
-                                @click="abrirEdicion(t)"
-                            />
-                            <BotonEliminar
-                                v-if="t.activos_count === 0"
-                                @click="eliminar(t.id)"
-                            />
-                        </div>
+                            <ArrowRight class="size-4" />
+                        </button>
+                    </div>
+                    <div
+                        v-if="puedeAdministrar"
+                        class="mt-auto flex flex-wrap items-center justify-center gap-1.5"
+                    >
+                        <BotonEditar
+                            etiqueta="Editar"
+                            @click="abrirEdicion(t)"
+                        />
+                        <BotonEliminar
+                            v-if="t.activos_count === 0"
+                            @click="eliminar(t.id)"
+                        />
                     </div>
                 </template>
             </li>
@@ -297,10 +289,7 @@ watch(
                 <DialogHeader>
                     <DialogTitle>Nueva variante / talla</DialogTitle>
                     <DialogDescription>
-                        Se agrega al catálogo compartido, disponible de
-                        inmediato para todas las empresas y al final del orden
-                        actual (luego la mueves con ↑ / ↓). Ejemplos: XS, S, M,
-                        L, XL · 28, 30, 32 · 36R, 38R · Unitalla.
+                        Queda disponible para todas las empresas.
                     </DialogDescription>
                 </DialogHeader>
                 <form class="grid gap-3" @submit.prevent="crear">

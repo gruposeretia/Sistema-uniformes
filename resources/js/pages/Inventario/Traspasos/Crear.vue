@@ -8,6 +8,7 @@ import {
     Plus,
     Trash2,
     TriangleAlert,
+    Warehouse,
     X,
 } from '@lucide/vue';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
@@ -17,6 +18,7 @@ import EncabezadoPagina from '@/components/sistema/EncabezadoPagina.vue';
 import InputError from '@/components/InputError.vue';
 import PadFirma from '@/components/sistema/PadFirma.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import EscenaPasos from '@/components/sistema/visual/EscenaPasos.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,6 +27,7 @@ import {
     useReservaBorrador,
 } from '@/composables/useReservaBorrador';
 import { useDisponibilidadViva } from '@/composables/useDisponibilidadViva';
+import { COLOR } from '@/lib/estilosPerfil';
 import {
     mensajeDisponibilidadInsuficiente,
     textoDisponibles,
@@ -115,6 +118,21 @@ const empresaOrigen = ref<EmpresaAutorizada | null>(null);
 const almacenOrigen = ref<OpcionAlmacen | null>(null);
 const empresaDestino = ref<EmpresaAutorizada | null>(null);
 const almacenDestino = ref<OpcionAlmacen | null>(null);
+
+const escena = computed(() => [
+    {
+        icono: Warehouse,
+        color: COLOR.azul,
+        texto: almacenOrigen.value?.nombre ?? 'Sale de',
+        detalle: empresaOrigen.value?.nombre_comercial,
+    },
+    {
+        icono: Warehouse,
+        color: almacenDestino.value ? COLOR.verde : null,
+        texto: almacenDestino.value?.nombre ?? 'Llega a',
+        detalle: empresaDestino.value?.nombre_comercial,
+    },
+]);
 
 const empresaOrigenId = computed(() => empresaOrigen.value?.id ?? null);
 const empresaDestinoId = computed(() => empresaDestino.value?.id ?? null);
@@ -745,10 +763,7 @@ function enviar(): void {
     <Head title="Nuevo traspaso" />
 
     <div class="flex w-full flex-col gap-6 p-4">
-        <EncabezadoPagina
-            titulo="Nuevo traspaso de inventario"
-            descripcion="Mueve existencias entre almacenes de una misma empresa o entre empresas distintas. La operación es atómica: si algo falla, no se aplica nada."
-        />
+        <EncabezadoPagina titulo="Nuevo traspaso de inventario" />
 
         <ol class="flex flex-wrap items-center gap-2 text-sm">
             <li
@@ -787,6 +802,7 @@ function enviar(): void {
                 v-show="paso === 1"
                 class="grid gap-4 rounded-xl border p-4 sm:grid-cols-2"
             >
+                <EscenaPasos class="sm:col-span-2" :pasos="escena" />
                 <div class="grid gap-1.5">
                     <Label>Empresa origen</Label>
                     <BuscadorAsync
@@ -929,8 +945,7 @@ function enviar(): void {
                 </div>
 
                 <p v-if="!filas.length" class="text-muted-foreground text-sm">
-                    Agrega al menos un activo. Selecciona si se controla por
-                    cantidad o por unidades identificadas.
+                    Agrega al menos un activo.
                 </p>
 
                 <div

@@ -2,11 +2,13 @@
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed, watch } from 'vue';
 import EncabezadoPagina from '@/components/sistema/EncabezadoPagina.vue';
+import OpcionDibujo from '@/components/sistema/visual/OpcionDibujo.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { colorDe, iconoRol } from '@/lib/estilosPerfil';
 
 const props = defineProps<{
     usuario: {
@@ -113,15 +115,10 @@ function enviar() {
     <div class="flex w-full flex-col gap-6 p-4">
         <EncabezadoPagina
             :titulo="esEdicion ? 'Editar usuario' : 'Nuevo usuario'"
-            :descripcion="
-                esEdicion
-                    ? 'Deja la contraseña en blanco para no cambiarla.'
-                    : 'Se enviará un correo de verificación al crear la cuenta.'
-            "
         />
 
         <form class="space-y-5" @submit.prevent="enviar">
-            <div class="grid gap-4 sm:grid-cols-2">
+            <div class="grid items-start gap-4 sm:grid-cols-2">
                 <div class="grid gap-1.5">
                     <Label for="name">Nombre</Label>
                     <Input id="name" v-model="form.name" required />
@@ -136,10 +133,13 @@ function enviar() {
                         required
                     />
                     <InputError :message="form.errors.email" />
+                    <p v-if="!esEdicion" class="text-muted-foreground text-xs">
+                        Le llegará un correo para verificar su cuenta.
+                    </p>
                 </div>
             </div>
 
-            <div class="grid gap-4 sm:grid-cols-2">
+            <div class="grid items-start gap-4 sm:grid-cols-2">
                 <div class="grid gap-1.5">
                     <Label for="password">Contraseña</Label>
                     <PasswordInput
@@ -152,6 +152,9 @@ function enviar() {
                         ocultar-label="Ocultar contraseña"
                     />
                     <InputError :message="form.errors.password" />
+                    <p v-if="esEdicion" class="text-muted-foreground text-xs">
+                        Déjala en blanco para no cambiarla.
+                    </p>
                 </div>
                 <div class="grid gap-1.5">
                     <Label for="password_confirmation"
@@ -173,24 +176,22 @@ function enviar() {
             <div class="grid gap-1.5">
                 <Label>Roles</Label>
                 <div class="flex flex-wrap gap-2">
-                    <label
+                    <OpcionDibujo
                         v-for="r in roles"
                         :key="r.name"
-                        class="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm capitalize"
-                        :class="
-                            form.roles.includes(r.name)
-                                ? 'border-primary bg-primary/10'
-                                : ''
-                        "
+                        :icono="iconoRol(r.name)"
+                        :color="colorDe(r.name)"
+                        :texto="r.etiqueta"
+                        :marcada="form.roles.includes(r.name)"
+                        class="relative capitalize"
                     >
                         <input
                             v-model="form.roles"
                             type="checkbox"
                             :value="r.name"
-                            class="size-3.5"
+                            class="sr-only"
                         />
-                        {{ r.etiqueta }}
-                    </label>
+                    </OpcionDibujo>
                 </div>
                 <InputError :message="form.errors.roles" />
             </div>
@@ -201,7 +202,7 @@ function enviar() {
                     <label
                         v-for="e in empresas"
                         :key="e.id"
-                        class="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm"
+                        class="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm"
                         :class="
                             form.empresas.includes(e.id)
                                 ? 'border-primary bg-primary/10'
@@ -217,9 +218,11 @@ function enviar() {
                         {{ e.nombre_comercial }}
                     </label>
                 </div>
-                <p class="text-muted-foreground text-xs">
-                    Sin sucursales asignadas, el usuario ve todas las de sus
-                    empresas.
+                <p
+                    v-if="form.empresas.length && !form.sucursales.length"
+                    class="text-muted-foreground text-xs"
+                >
+                    Verá todas las sucursales de estas empresas.
                 </p>
                 <InputError :message="form.errors.empresas" />
             </div>

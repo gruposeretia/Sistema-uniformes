@@ -2,7 +2,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import CustodiaPendienteBaja from '@/components/colaboradores/CustodiaPendienteBaja.vue';
 import type { EstadoCustodiaBaja } from '@/components/colaboradores/CustodiaPendienteBaja.vue';
-import { FileSpreadsheet, Plus, Search } from '@lucide/vue';
+import { FileSpreadsheet, Plus, Search, Users } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import FormularioColaborador from '@/components/colaboradores/FormularioColaborador.vue';
 import BotonEditar from '@/components/sistema/BotonEditar.vue';
@@ -15,6 +15,9 @@ import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import Paginacion from '@/components/sistema/Paginacion.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import FilaVisual from '@/components/sistema/visual/FilaVisual.vue';
+import Iniciales from '@/components/sistema/visual/Iniciales.vue';
+import ListaFilas from '@/components/sistema/visual/ListaFilas.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -29,6 +32,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { useInitials } from '@/composables/useInitials';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { COLOR } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada, Paginado } from '@/types/sistema';
 
 type Colaborador = {
@@ -256,10 +260,7 @@ function alternarEstado(c: Colaborador): void {
     <Head title="Colaboradores" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Colaboradores"
-            descripcion="Personal registrado por empresa. Usa el filtro de empresa para acotar el listado y elegir sucursal."
-        >
+        <EncabezadoPagina titulo="Colaboradores">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/colaboradores/exportar"
@@ -279,7 +280,7 @@ function alternarEstado(c: Colaborador): void {
         <div
             class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center"
         >
-            <div class="relative min-w-0 flex-1">
+            <div class="relative min-w-0 flex-1 sm:min-w-[18rem]">
                 <Search
                     class="text-muted-foreground absolute top-2.5 left-2.5 size-4"
                 />
@@ -328,6 +329,8 @@ function alternarEstado(c: Colaborador): void {
         <EstadoVacio
             v-if="!colaboradores.data.length"
             titulo="No hay colaboradores"
+            :icono="Users"
+            :color="COLOR.azul"
             descripcion="No encontramos colaboradores con los filtros actuales."
         >
             <template #acciones>
@@ -413,94 +416,70 @@ function alternarEstado(c: Colaborador): void {
             </div>
         </div>
 
-        <div v-else class="overflow-x-auto rounded-xl border">
-            <table class="w-full min-w-[640px] text-sm">
-                <thead class="bg-muted/50 text-muted-foreground text-left">
-                    <tr>
-                        <th class="px-3 py-2 font-medium">N.º empleado</th>
-                        <th class="px-3 py-2 font-medium">Nombre</th>
-                        <th class="px-3 py-2 font-medium">Sucursal</th>
-                        <th class="px-3 py-2 font-medium">Puesto / Área</th>
-                        <th class="px-3 py-2 font-medium">Estado</th>
-                        <th class="px-3 py-2"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="c in colaboradores.data"
-                        :key="c.id"
-                        class="hover:bg-muted/40 border-t transition-colors"
-                    >
-                        <td class="px-3 py-2 font-mono">
-                            {{ c.numero_empleado }}
-                        </td>
-                        <td class="px-3 py-2">
-                            <Link
-                                :href="`/colaboradores/${c.id}`"
-                                class="flex items-center gap-2 hover:underline"
-                            >
-                                <Avatar class="size-6 shrink-0">
-                                    <AvatarImage
-                                        v-if="c.foto_url"
-                                        :src="c.foto_url"
-                                        :alt="c.nombre_completo"
-                                    />
-                                    <AvatarFallback class="text-[10px]">
-                                        {{ getInitials(c.nombre_completo) }}
-                                    </AvatarFallback>
-                                </Avatar>
-                                {{ c.nombre_completo }}
-                            </Link>
-                        </td>
-                        <td class="px-3 py-2">
-                            {{ c.sucursal?.nombre ?? '—' }}
-                        </td>
-                        <td class="text-muted-foreground px-3 py-2">
-                            {{
-                                [c.puesto, c.area]
-                                    .filter(Boolean)
-                                    .join(' · ') || '—'
-                            }}
-                        </td>
-                        <td class="px-3 py-2">
-                            <Badge
-                                :variant="c.activo ? 'success' : 'secondary'"
-                            >
-                                {{ c.activo ? 'Activo' : 'Eliminado' }}
-                            </Badge>
-                        </td>
-                        <td class="px-3 py-2 text-right">
-                            <div class="flex flex-wrap justify-end gap-2">
-                                <BotonVer :href="`/colaboradores/${c.id}`" />
-                                <BotonEditar
-                                    :href="`/colaboradores/${c.id}?editar=1`"
-                                />
-                                <BotonEliminar
-                                    v-if="puedeEliminar && c.activo"
-                                    @click="alternarEstado(c)"
-                                />
-                                <Button
-                                    v-else-if="puedeEliminar"
-                                    variant="outline"
-                                    size="sm"
-                                    @click="alternarEstado(c)"
-                                >
-                                    Restaurar
-                                </Button>
-                            </div>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+        <ListaFilas v-else>
+            <FilaVisual
+                v-for="c in colaboradores.data"
+                :key="c.id"
+                :titulo="c.nombre_completo"
+                :detalle="[c.puesto, c.area].filter(Boolean).join(', ')"
+                class="hover:bg-muted/40 relative"
+            >
+                <template #inicio>
+                    <!-- Cubre el renglón; las acciones quedan por encima. -->
+                    <Link
+                        :href="`/colaboradores/${c.id}`"
+                        :aria-label="`Ver colaborador ${c.nombre_completo}`"
+                        class="focus-visible:ring-ring absolute inset-0 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                    />
+                    <Iniciales
+                        :nombre="c.nombre_completo"
+                        :foto="c.foto_url"
+                        :lado="2.6"
+                    />
+                </template>
+                <template v-if="!c.activo" #insignia>
+                    <Badge variant="secondary">Eliminado</Badge>
+                </template>
+                <template #datos>
+                    <div class="flex flex-wrap gap-x-3 lg:w-44 lg:flex-col">
+                        <span class="break-words">{{
+                            c.sucursal?.nombre ?? 'Sin sucursal'
+                        }}</span>
+                        <span class="text-xs leading-5">{{
+                            c.numero_empleado
+                        }}</span>
+                    </div>
+                </template>
+                <template #acciones>
+                    <div class="relative flex flex-wrap gap-2 lg:flex-nowrap">
+                        <BotonVer :href="`/colaboradores/${c.id}`" />
+                        <BotonEditar
+                            :href="`/colaboradores/${c.id}?editar=1`"
+                        />
+                        <BotonEliminar
+                            v-if="puedeEliminar && c.activo"
+                            @click="alternarEstado(c)"
+                        />
+                        <Button
+                            v-else-if="puedeEliminar"
+                            variant="outline"
+                            size="sm"
+                            @click="alternarEstado(c)"
+                        >
+                            Restaurar
+                        </Button>
+                    </div>
+                </template>
+            </FilaVisual>
+        </ListaFilas>
 
         <Paginacion :links="colaboradores.links" :total="colaboradores.total" />
 
         <Dialog v-model:open="modalNuevo">
-            <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+            <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
                 <DialogHeader>
                     <DialogTitle>Nuevo colaborador</DialogTitle>
-                    <DialogDescription>
+                    <DialogDescription class="sr-only">
                         El colaborador pertenece a una empresa / razón social y
                         a una de sus sucursales.
                     </DialogDescription>

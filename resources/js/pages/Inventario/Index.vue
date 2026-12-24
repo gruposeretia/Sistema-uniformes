@@ -1,13 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import {
-    Building2,
-    PackagePlus,
-    Search,
-    Settings2,
-    Warehouse as WarehouseIcon,
-} from '@lucide/vue';
+import { Boxes, PackagePlus, ScanLine, Search, Settings2 } from '@lucide/vue';
 import { computed, reactive, ref, watch } from 'vue';
+import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
 import AjustarExistenciaDialog from '@/components/sistema/AjustarExistenciaDialog.vue';
 import BotonesExportar from '@/components/sistema/BotonesExportar.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
@@ -20,7 +15,9 @@ import ResumenSeguimientoIndividual from '@/components/sistema/ResumenSeguimient
 import type { FilaSeguimientoIndividual } from '@/components/sistema/ResumenSeguimientoIndividual.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
-import { Badge } from '@/components/ui/badge';
+import CeldaTalla from '@/components/sistema/visual/CeldaTalla.vue';
+import FranjaColor from '@/components/sistema/visual/FranjaColor.vue';
+import ListaFilas from '@/components/sistema/visual/ListaFilas.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -33,6 +30,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { COLOR, estiloActivo } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada, Paginado } from '@/types/sistema';
 
 type Saldo = {
@@ -63,6 +61,8 @@ type AlmacenOpcion = {
 
 const props = defineProps<{
     saldos: Paginado<Saldo>;
+    /** Las mismas existencias, sin partir un activo entre dos páginas. */
+    tallas: Saldo[];
     /** Resumen de seguimiento individual; `null` si los filtros lo excluyen. */
     individuales: Paginado<FilaSeguimientoIndividual> | null;
     filtros: Record<string, string | number | undefined>;
@@ -327,23 +327,38 @@ function confirmarMinimoMasivo(): void {
 
 const vista = useVistaPreferida('existencias-globales', 'tabla');
 
-function estadoStock(s: Saldo): { texto: string; clase: string } {
-    if (s.cantidad <= 0) {
-        return {
-            texto: 'Sin existencias',
-            clase: 'text-rose-600 border-rose-200 dark:border-rose-900',
+type Grupo = {
+    clave: string;
+    activo_id: number;
+    activo: string;
+    almacen: string;
+    empresa: string | null;
+    tallas: Saldo[];
+};
+
+/** Un renglón por activo y almacén de cada empresa, con todas sus tallas. */
+const grupos = computed<Grupo[]>(() => {
+    const mapa = new Map<string, Grupo>();
+
+    for (const s of props.tallas) {
+        const clave = `${s.empresa_id}-${s.almacen_id}-${s.activo_id}`;
+        const grupo = mapa.get(clave) ?? {
+            clave,
+            activo_id: s.activo_id,
+            activo: s.activo,
+            almacen: s.almacen,
+            empresa: s.empresa,
+            tallas: [],
         };
+        grupo.tallas.push(s);
+        mapa.set(clave, grupo);
     }
-    if (s.bajo_minimo) {
-        return {
-            texto: 'Bajo mínimo',
-            clase: 'text-amber-600 border-amber-200 dark:border-amber-900',
-        };
-    }
-    return {
-        texto: 'OK',
-        clase: 'text-emerald-600 border-emerald-200 dark:border-emerald-900',
-    };
+
+    return [...mapa.values()];
+});
+
+function saldoDe(grupo: Grupo, id?: number): Saldo {
+    return grupo.tallas.find((t) => t.id === id) ?? grupo.tallas[0];
 }
 </script>
 
@@ -351,10 +366,7 @@ function estadoStock(s: Saldo): { texto: string; clase: string } {
     <Head title="Existencias globales" />
 
     <div class="flex w-full flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Existencias globales"
-            descripcion="Consulta las existencias de todos los activos por empresa, almacén y variante, e identifica faltantes o niveles bajos. El mínimo de un activo puntual se configura desde su propio detalle."
-        >
+        <EncabezadoPagina titulo="Existencias globales">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/inventario/exportar"
@@ -495,143 +507,152 @@ function estadoStock(s: Saldo): { texto: string; clase: string } {
             <EstadoVacio
                 v-if="!saldos.data.length"
                 titulo="Sin existencias"
-                descripcion="No hay inventario con los filtros seleccionados. Registra una entrada indicando la empresa y el almacén."
+                :descripcion="
+                    hayFiltros
+                        ? 'No hay inventario con los filtros seleccionados.'
+                        : undefined
+                "
+                :icono="Boxes"
+                :color="COLOR.verde"
             />
 
             <div
                 v-else-if="vista === 'cards'"
-                class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+                class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
             >
-                <div
-                    v-for="s in saldos.data"
-                    :key="s.id"
-                    class="flex min-w-0 flex-col gap-2 rounded-xl border p-4 text-sm"
+                <article
+                    v-for="g in grupos"
+                    :key="g.clave"
+                    class="flex min-w-0 flex-col overflow-hidden rounded-xl border"
                 >
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                            <p class="truncate font-medium">{{ s.activo }}</p>
-                            <p
-                                v-if="s.talla"
-                                class="text-muted-foreground truncate text-xs"
+                    <FranjaColor
+                        :color="estiloActivo(g.activo).color"
+                        :icono="estiloActivo(g.activo).icono"
+                    />
+                    <div class="flex flex-1 flex-col gap-3 p-4 text-sm">
+                        <div>
+                            <h3 class="leading-tight font-semibold break-words">
+                                {{ g.activo }}
+                            </h3>
+                            <p class="text-muted-foreground text-xs">
+                                {{ g.almacen }}
+                            </p>
+                            <p class="text-muted-foreground text-xs">
+                                {{ g.empresa ?? '—' }}
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <MenuAccionesExistencia
+                                v-for="t in g.tallas"
+                                :key="t.id"
+                                :puede-ajustar="permisos.ajustar"
+                                :puede-condicion="permisos.condicion"
+                                :puede-minimos="permisos.minimos"
+                                :activo-href="`/activos/${g.activo_id}`"
+                                :variantes="[t]"
+                                @corregir-existencia="abrirAjuste(t)"
+                                @cambiar-condicion="abrirCondicion(t)"
                             >
-                                Variante {{ s.talla }}
-                            </p>
+                                <template #disparador>
+                                    <button
+                                        type="button"
+                                        class="focus-visible:ring-ring hover:ring-border cursor-pointer rounded-lg hover:ring-2 focus-visible:ring-2 focus-visible:outline-none"
+                                    >
+                                        <CeldaTalla
+                                            :talla="t.talla"
+                                            :cantidad="t.cantidad"
+                                            :minimo="t.minimo"
+                                        />
+                                    </button>
+                                </template>
+                            </MenuAccionesExistencia>
                         </div>
-                        <Badge
-                            variant="outline"
-                            class="shrink-0 text-xs"
-                            :class="estadoStock(s).clase"
-                        >
-                            {{ estadoStock(s).texto }}
-                        </Badge>
-                    </div>
-
-                    <div class="text-muted-foreground grid gap-1 text-xs">
-                        <span
-                            class="flex min-w-0 items-center gap-1.5 truncate"
-                        >
-                            <Building2 class="size-3.5 shrink-0" />
-                            {{ s.empresa ?? '—' }}
-                        </span>
-                        <span
-                            class="flex min-w-0 items-center gap-1.5 truncate"
-                        >
-                            <WarehouseIcon class="size-3.5 shrink-0" />
-                            {{ s.almacen }}
-                        </span>
-                    </div>
-
-                    <div
-                        class="bg-muted/40 grid grid-cols-2 divide-x rounded-lg text-center"
-                    >
-                        <div class="px-2 py-1.5">
-                            <p class="text-muted-foreground text-[11px]">
-                                Existencia
-                            </p>
-                            <p class="font-semibold tabular-nums">
-                                {{ s.cantidad }}
-                            </p>
-                        </div>
-                        <div class="px-2 py-1.5">
-                            <p class="text-muted-foreground text-[11px]">
-                                Mínimo
-                            </p>
-                            <p class="font-semibold tabular-nums">
-                                {{ s.minimo }}
-                            </p>
+                        <div class="mt-auto">
+                            <MenuAccionesExistencia
+                                :puede-ajustar="permisos.ajustar"
+                                :puede-condicion="permisos.condicion"
+                                :puede-minimos="permisos.minimos"
+                                :activo-href="`/activos/${g.activo_id}`"
+                                :variantes="g.tallas"
+                                @corregir-existencia="
+                                    (id) => abrirAjuste(saldoDe(g, id))
+                                "
+                                @cambiar-condicion="
+                                    (id) => abrirCondicion(saldoDe(g, id))
+                                "
+                            />
                         </div>
                     </div>
+                </article>
+            </div>
 
-                    <div class="mt-auto pt-1">
+            <ListaFilas v-else>
+                <li
+                    v-for="g in grupos"
+                    :key="g.clave"
+                    class="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3 text-sm"
+                >
+                    <div class="flex w-full min-w-0 items-center gap-3 sm:w-72">
+                        <FichaIcono
+                            :icono="estiloActivo(g.activo).icono"
+                            :color="estiloActivo(g.activo).color"
+                            style="--lado: 2.9rem"
+                        />
+                        <div class="min-w-0">
+                            <h3 class="leading-tight font-semibold break-words">
+                                {{ g.activo }}
+                            </h3>
+                            <p class="text-muted-foreground text-xs">
+                                {{ g.almacen }}
+                            </p>
+                            <p class="text-muted-foreground text-xs">
+                                {{ g.empresa ?? '—' }}
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex min-w-0 flex-1 flex-wrap gap-1.5">
                         <MenuAccionesExistencia
+                            v-for="t in g.tallas"
+                            :key="t.id"
                             :puede-ajustar="permisos.ajustar"
                             :puede-condicion="permisos.condicion"
                             :puede-minimos="permisos.minimos"
-                            :activo-href="`/activos/${s.activo_id}`"
-                            @corregir-existencia="abrirAjuste(s)"
-                            @cambiar-condicion="abrirCondicion(s)"
-                        />
-                    </div>
-                </div>
-            </div>
-
-            <div v-else class="overflow-x-auto rounded-xl border">
-                <table class="w-full min-w-[720px] text-sm">
-                    <thead class="bg-muted/50 text-muted-foreground text-left">
-                        <tr>
-                            <th class="px-3 py-2 font-medium">Empresa</th>
-                            <th class="px-3 py-2 font-medium">Almacén</th>
-                            <th class="px-3 py-2 font-medium">Activo</th>
-                            <th class="px-3 py-2 font-medium">Variante</th>
-                            <th class="px-3 py-2 text-right font-medium">
-                                Existencia
-                            </th>
-                            <th class="px-3 py-2 text-right font-medium">
-                                Mínimo
-                            </th>
-                            <th class="px-3 py-2"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr
-                            v-for="s in saldos.data"
-                            :key="s.id"
-                            class="border-t"
+                            :activo-href="`/activos/${g.activo_id}`"
+                            :variantes="[t]"
+                            @corregir-existencia="abrirAjuste(t)"
+                            @cambiar-condicion="abrirCondicion(t)"
                         >
-                            <td class="px-3 py-2">{{ s.empresa }}</td>
-                            <td class="px-3 py-2">{{ s.almacen }}</td>
-                            <td class="px-3 py-2">{{ s.activo }}</td>
-                            <td class="px-3 py-2">{{ s.talla }}</td>
-                            <td class="px-3 py-2 text-right font-medium">
-                                {{ s.cantidad }}
-                                <Badge
-                                    v-if="s.bajo_minimo"
-                                    variant="secondary"
-                                    class="ml-1 text-amber-600"
-                                    >mín.</Badge
+                            <template #disparador>
+                                <button
+                                    type="button"
+                                    class="focus-visible:ring-ring hover:ring-border cursor-pointer rounded-lg hover:ring-2 focus-visible:ring-2 focus-visible:outline-none"
                                 >
-                            </td>
-                            <td
-                                class="text-muted-foreground px-3 py-2 text-right"
-                            >
-                                {{ s.minimo }}
-                            </td>
-                            <td class="px-3 py-2 text-right">
-                                <MenuAccionesExistencia
-                                    :puede-ajustar="permisos.ajustar"
-                                    :puede-condicion="permisos.condicion"
-                                    :puede-minimos="permisos.minimos"
-                                    :activo-href="`/activos/${s.activo_id}`"
-                                    @corregir-existencia="abrirAjuste(s)"
-                                    @cambiar-condicion="abrirCondicion(s)"
-                                />
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+                                    <CeldaTalla
+                                        :talla="t.talla"
+                                        :cantidad="t.cantidad"
+                                        :minimo="t.minimo"
+                                    />
+                                </button>
+                            </template>
+                        </MenuAccionesExistencia>
+                    </div>
+                    <MenuAccionesExistencia
+                        :puede-ajustar="permisos.ajustar"
+                        :puede-condicion="permisos.condicion"
+                        :puede-minimos="permisos.minimos"
+                        :activo-href="`/activos/${g.activo_id}`"
+                        :variantes="g.tallas"
+                        @corregir-existencia="
+                            (id) => abrirAjuste(saldoDe(g, id))
+                        "
+                        @cambiar-condicion="
+                            (id) => abrirCondicion(saldoDe(g, id))
+                        "
+                    />
+                </li>
+            </ListaFilas>
 
-            <Paginacion :links="saldos.links" :total="saldos.total" />
+            <Paginacion :links="saldos.links" />
         </template>
 
         <section v-if="individuales" class="flex flex-col gap-3">
@@ -639,16 +660,12 @@ function estadoStock(s: Saldo): { texto: string; clase: string } {
                 <h2 class="text-base font-semibold">
                     Activos con seguimiento individual
                 </h2>
-                <p class="text-muted-foreground text-sm">
-                    Resumen por activo y almacén de procedencia: cuántas
-                    unidades hay y en qué estado están. Para ver cada pieza,
-                    abre «Ver unidades».
-                </p>
             </div>
             <EstadoVacio
                 v-if="!individuales.data.length"
                 titulo="Sin unidades"
-                descripcion="No hay activos con seguimiento individual con los filtros seleccionados."
+                :icono="ScanLine"
+                :color="COLOR.morado"
             />
             <ResumenSeguimientoIndividual
                 v-else

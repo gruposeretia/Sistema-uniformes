@@ -2,6 +2,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Plus, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
 import BotonEditar from '@/components/sistema/BotonEditar.vue';
 import BotonEliminar from '@/components/sistema/BotonEliminar.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
@@ -19,6 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { estiloCatalogo } from '@/lib/estilosPerfil';
 import {
     ETIQUETA_PERFIL,
     type PerfilTecnico,
@@ -156,6 +158,8 @@ function limpiarFiltroCat() {
 }
 
 // --- Alta ---
+const altaTipo = ref(false);
+const altaCategoria = ref(false);
 const tipoForm = useForm<{ nombre: string }>({ nombre: '' });
 const categoriaForm = useForm<{
     nombre: string;
@@ -167,7 +171,10 @@ const categoriaFormTipoSel = ref<OpcionTipo | null>(null);
 function crearTipo() {
     tipoForm.post('/tipos-activo', {
         preserveScroll: true,
-        onSuccess: () => tipoForm.reset(),
+        onSuccess: () => {
+            tipoForm.reset();
+            altaTipo.value = false;
+        },
     });
 }
 function crearCategoria() {
@@ -176,6 +183,7 @@ function crearCategoria() {
         onSuccess: () => {
             categoriaForm.reset();
             categoriaFormTipoSel.value = null;
+            altaCategoria.value = false;
         },
     });
 }
@@ -246,11 +254,8 @@ function confirmarEstado() {
 <template>
     <Head title="Tipos y categorías de activo" />
 
-    <div class="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4">
-        <EncabezadoPagina
-            titulo="Tipos y categorías de activo"
-            descripcion="Catálogos GLOBALES de la plataforma: el mismo tipo o categoría se reutiliza en todas las empresas por igual. «Activo» / «Activa» retira un elemento de nuevas selecciones en todas las empresas a la vez; los activos que ya lo usan conservan su información."
-        >
+    <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4">
+        <EncabezadoPagina titulo="Tipos y categorías de activo">
             <template #acciones>
                 <Button variant="ghost" as-child>
                     <Link href="/activos">Volver a activos</Link>
@@ -261,16 +266,21 @@ function confirmarEstado() {
         <div class="grid gap-6 lg:grid-cols-2">
             <!-- ===== Tipos ===== -->
             <section class="min-w-0 space-y-3">
-                <div>
-                    <h2 class="text-sm font-semibold">Tipos de activo</h2>
-                    <p class="text-muted-foreground text-xs">
-                        Naturaleza del activo: Prenda, Equipo de cómputo,
-                        Dispositivo móvil, Accesorio…
-                    </p>
+                <div class="flex min-h-9 items-center justify-between gap-2">
+                    <h2 class="font-semibold">Tipos</h2>
+                    <Button
+                        v-if="permisos.administrar_tipos"
+                        size="sm"
+                        :aria-expanded="altaTipo"
+                        @click="altaTipo = !altaTipo"
+                    >
+                        <Plus v-if="!altaTipo" class="size-4" />
+                        {{ altaTipo ? 'Cerrar' : 'Agregar' }}
+                    </Button>
                 </div>
 
                 <form
-                    v-if="permisos.administrar_tipos"
+                    v-if="permisos.administrar_tipos && altaTipo"
                     class="flex flex-wrap items-end gap-2 rounded-lg border p-3"
                     @submit.prevent="crearTipo"
                 >
@@ -286,10 +296,6 @@ function confirmarEstado() {
                             class="text-destructive text-xs"
                         >
                             {{ tipoForm.errors.nombre }}
-                        </p>
-                        <p class="text-muted-foreground text-xs">
-                            Se crea en el catálogo compartido y queda disponible
-                            de inmediato para todas las empresas.
                         </p>
                     </div>
                     <Button type="submit" :disabled="tipoForm.processing">
@@ -374,8 +380,13 @@ function confirmarEstado() {
                         </template>
 
                         <template v-else>
-                            <div class="flex items-start justify-between gap-2">
-                                <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <FichaIcono
+                                    :icono="estiloCatalogo(t.nombre).icono"
+                                    :color="estiloCatalogo(t.nombre).color"
+                                    style="--lado: 2.9rem"
+                                />
+                                <div class="min-w-0 flex-1">
                                     <p class="font-medium">
                                         {{ t.nombre }}
                                         <span
@@ -387,20 +398,18 @@ function confirmarEstado() {
                                         class="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
                                     >
                                         <Badge
-                                            :variant="
-                                                t.activo ? 'success' : 'outline'
-                                            "
+                                            v-if="!t.activo"
+                                            variant="outline"
                                             class="text-xs"
+                                            >Eliminado</Badge
                                         >
-                                            {{
-                                                t.activo
-                                                    ? 'Activo'
-                                                    : 'Eliminado'
-                                            }}
-                                        </Badge>
                                         <span
-                                            >Se usa en
-                                            {{ t.activos_count }} activos</span
+                                            >{{ t.activos_count }}
+                                            {{
+                                                t.activos_count === 1
+                                                    ? 'activo'
+                                                    : 'activos'
+                                            }}</span
                                         >
                                     </div>
                                 </div>
@@ -447,16 +456,21 @@ function confirmarEstado() {
 
             <!-- ===== Categorías ===== -->
             <section class="min-w-0 space-y-3">
-                <div>
-                    <h2 class="text-sm font-semibold">Categorías de activo</h2>
-                    <p class="text-muted-foreground text-xs">
-                        Qué es dentro del tipo: Camisola, Pantalón, Laptop,
-                        Teléfono celular…
-                    </p>
+                <div class="flex min-h-9 items-center justify-between gap-2">
+                    <h2 class="font-semibold">Categorías</h2>
+                    <Button
+                        v-if="permisos.administrar_categorias"
+                        size="sm"
+                        :aria-expanded="altaCategoria"
+                        @click="altaCategoria = !altaCategoria"
+                    >
+                        <Plus v-if="!altaCategoria" class="size-4" />
+                        {{ altaCategoria ? 'Cerrar' : 'Agregar' }}
+                    </Button>
                 </div>
 
                 <form
-                    v-if="permisos.administrar_categorias"
+                    v-if="permisos.administrar_categorias && altaCategoria"
                     class="grid gap-2 rounded-lg border p-3"
                     @submit.prevent="crearCategoria"
                 >
@@ -505,10 +519,7 @@ function confirmarEstado() {
                             {{ categoriaForm.errors.perfil_tecnico }}
                         </p>
                         <p class="text-muted-foreground text-xs">
-                            Define qué datos se piden por unidad (Celular: IMEI,
-                            número, operador, observaciones; Computadora /
-                            Tablet: marca, modelo y observaciones; Radio: modelo
-                            y número de serie). Se guarda como clave estable.
+                            Qué datos se piden de cada unidad.
                         </p>
                         <button
                             v-if="
@@ -531,11 +542,7 @@ function confirmarEstado() {
                             }}. Asignar perfil técnico.
                         </button>
                     </div>
-                    <div class="flex items-center justify-between gap-2">
-                        <p class="text-muted-foreground text-xs">
-                            Se crea en el catálogo compartido, disponible para
-                            todas las empresas.
-                        </p>
+                    <div class="flex justify-end">
                         <Button
                             type="submit"
                             :disabled="categoriaForm.processing"
@@ -671,25 +678,24 @@ function confirmarEstado() {
                         </template>
 
                         <template v-else>
-                            <div class="flex items-start justify-between gap-2">
-                                <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <FichaIcono
+                                    :icono="estiloCatalogo(c.nombre).icono"
+                                    :color="estiloCatalogo(c.nombre).color"
+                                    style="--lado: 2.9rem"
+                                />
+                                <div class="min-w-0 flex-1">
                                     <p class="font-medium">{{ c.nombre }}</p>
                                     <div
                                         class="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
                                     >
                                         <Badge
-                                            :variant="
-                                                c.activa ? 'success' : 'outline'
-                                            "
+                                            v-if="!c.activa"
+                                            variant="outline"
                                             class="text-xs"
+                                            >Eliminada</Badge
                                         >
-                                            {{
-                                                c.activa
-                                                    ? 'Activa'
-                                                    : 'Eliminada'
-                                            }}
-                                        </Badge>
-                                        <span>Tipo: {{ c.tipo ?? '—' }}</span>
+                                        <span v-if="c.tipo">{{ c.tipo }}</span>
                                         <Badge
                                             v-if="
                                                 aPerfilTecnico(c.perfil_tecnico)
@@ -706,8 +712,12 @@ function confirmarEstado() {
                                             }}
                                         </Badge>
                                         <span
-                                            >Se usa en
-                                            {{ c.activos_count }} activos</span
+                                            >{{ c.activos_count }}
+                                            {{
+                                                c.activos_count === 1
+                                                    ? 'activo'
+                                                    : 'activos'
+                                            }}</span
                                         >
                                     </div>
                                 </div>

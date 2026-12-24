@@ -4,18 +4,23 @@ import {
     Boxes,
     Building2,
     ChevronDown,
+    CircleCheck,
     Code2,
     FileClock,
     LayoutGrid,
     MapPin,
     Package,
+    Pencil,
     Settings2,
     ShieldCheck,
+    Trash2,
     UserCog,
     Users,
     Warehouse,
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import type { Component } from 'vue';
+import FichaIcono from '@/components/colaboradores/FichaIcono.vue';
 import BotonesExportar from '@/components/sistema/BotonesExportar.vue';
 import BotonVer from '@/components/sistema/BotonVer.vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
@@ -25,6 +30,9 @@ import EstadoVacio from '@/components/sistema/EstadoVacio.vue';
 import Paginacion from '@/components/sistema/Paginacion.vue';
 import SelectorVista from '@/components/sistema/SelectorVista.vue';
 import SelectSimple from '@/components/sistema/SelectSimple.vue';
+import FilaVisual from '@/components/sistema/visual/FilaVisual.vue';
+import Iniciales from '@/components/sistema/visual/Iniciales.vue';
+import ListaFilas from '@/components/sistema/visual/ListaFilas.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -34,6 +42,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { COLOR } from '@/lib/estilosPerfil';
 import { fechaHora } from '@/lib/fecha';
 import type { EmpresaAutorizada, Paginado } from '@/types/sistema';
 
@@ -141,7 +150,7 @@ function fecha(iso: string) {
     return fechaHora(iso, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-const ICONOS_MODULO: Record<string, unknown> = {
+const ICONOS_MODULO: Record<string, Component> = {
     empresas: Building2,
     sucursales: MapPin,
     areas: LayoutGrid,
@@ -154,7 +163,7 @@ const ICONOS_MODULO: Record<string, unknown> = {
     configuracion: Settings2,
 };
 
-function iconoModulo(modulo: string): unknown {
+function iconoModulo(modulo: string): Component {
     return ICONOS_MODULO[modulo] ?? FileClock;
 }
 
@@ -239,16 +248,60 @@ function jsonLegible(valor: Record<string, unknown> | null): string {
         ? 'No se registraron datos en este momento.'
         : JSON.stringify(valor, null, 2);
 }
+
+/** Dibujo de lo que pasó; una acción operativa usa el de su módulo. */
+const DIBUJO_CATEGORIA: Record<Categoria, { icono: Component; color: string }> =
+    {
+        creacion: { icono: CircleCheck, color: COLOR.verde },
+        reactivacion: { icono: CircleCheck, color: COLOR.verde },
+        actualizacion: { icono: Pencil, color: COLOR.azul },
+        eliminacion: { icono: Trash2, color: COLOR.rojo },
+    };
+
+function dibujoDe(r: Registro): { icono: Component; color: string } {
+    return r.categoria
+        ? DIBUJO_CATEGORIA[r.categoria]
+        : { icono: iconoModulo(r.modulo), color: COLOR.neutro };
+}
+
+function contextoDe(r: Registro): string {
+    return [
+        r.modulo,
+        r.categoria
+            ? ETIQUETA_CATEGORIA[r.categoria]
+            : etiquetaAccion(r.accion),
+        r.empresa,
+        r.sucursal,
+        r.ip ? `IP ${r.ip}` : null,
+    ]
+        .filter(Boolean)
+        .join(', ');
+}
+
+/** Eventos por día, en la zona del sistema y en el orden en que llegan. */
+const porDia = computed(() => {
+    const dias = new Map<string, Registro[]>();
+    for (const x of props.registros.data) {
+        const dia = fechaHora(x.fecha, {
+            dateStyle: 'full',
+            timeStyle: undefined,
+        });
+        dias.set(dia, [...(dias.get(dia) ?? []), x]);
+    }
+
+    return [...dias].map(([dia, filas]) => ({ dia, filas }));
+});
+
+function hora(iso: string): string {
+    return fechaHora(iso, { dateStyle: undefined, timeStyle: 'short' });
+}
 </script>
 
 <template>
     <Head title="Auditoría" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Bitácora de auditoría"
-            descripcion="Registro append-only de acciones relevantes del sistema."
-        >
+        <EncabezadoPagina titulo="Bitácora de auditoría">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/auditoria/exportar"
@@ -309,60 +362,49 @@ function jsonLegible(valor: Record<string, unknown> | null): string {
         <EstadoVacio
             v-if="!registros.data.length"
             titulo="Sin registros"
-            descripcion="No hay eventos de auditoría con estos filtros."
+            :icono="FileClock"
+            :color="COLOR.azul"
         />
 
-        <div
-            v-else-if="vista === 'cards'"
-            class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
-        >
-            <div
-                v-for="r in registros.data"
-                :key="r.id"
-                class="flex flex-col gap-2 rounded-xl border p-4"
-            >
-                <div class="flex items-start justify-between gap-2">
-                    <span
-                        class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium"
-                        :class="claseCategoria(r.categoria)"
+        <template v-else-if="vista === 'cards'">
+            <div v-for="d in porDia" :key="d.dia" class="flex flex-col gap-2">
+                <h2 class="text-sm font-semibold first-letter:uppercase">
+                    {{ d.dia }}
+                </h2>
+                <ListaFilas>
+                    <FilaVisual
+                        v-for="r in d.filas"
+                        :key="r.id"
+                        :titulo="r.descripcion ?? 'Sin descripción.'"
+                        :detalle="contextoDe(r)"
                     >
-                        <component
-                            :is="iconoModulo(r.modulo)"
-                            class="size-3.5"
-                        />
-                        {{ r.modulo }} ·
-                        {{
-                            r.categoria
-                                ? ETIQUETA_CATEGORIA[r.categoria]
-                                : etiquetaAccion(r.accion)
-                        }}
-                    </span>
-                    <span
-                        class="text-muted-foreground shrink-0 text-xs whitespace-nowrap"
-                        >{{ fecha(r.fecha) }}</span
-                    >
-                </div>
-
-                <p class="line-clamp-3 text-sm">
-                    {{ r.descripcion ?? 'Sin descripción.' }}
-                </p>
-
-                <div class="text-muted-foreground mt-auto space-y-0.5 text-xs">
-                    <p class="truncate">
-                        <span class="font-medium">{{
-                            r.usuario ?? 'Sistema'
-                        }}</span>
-                        <template v-if="r.empresa"> · {{ r.empresa }}</template>
-                        <template v-if="r.sucursal">
-                            · {{ r.sucursal }}</template
-                        >
-                    </p>
-                    <p v-if="r.ip">IP: {{ r.ip }}</p>
-                </div>
-
-                <BotonVer class="mt-1 w-full" @click="verDetalle(r)" />
+                        <template #inicio>
+                            <FichaIcono
+                                :icono="dibujoDe(r).icono"
+                                :color="dibujoDe(r).color"
+                            />
+                        </template>
+                        <template #datos>
+                            <span class="flex items-center gap-2 lg:w-52">
+                                <Iniciales
+                                    :nombre="r.usuario ?? 'Sistema'"
+                                    :lado="1.6"
+                                />
+                                <span class="min-w-0 break-words">{{
+                                    r.usuario ?? 'Sistema'
+                                }}</span>
+                            </span>
+                            <span class="whitespace-nowrap lg:w-20">{{
+                                hora(r.fecha)
+                            }}</span>
+                        </template>
+                        <template #acciones>
+                            <BotonVer @click="verDetalle(r)" />
+                        </template>
+                    </FilaVisual>
+                </ListaFilas>
             </div>
-        </div>
+        </template>
 
         <div v-else class="overflow-x-auto rounded-xl border">
             <table class="w-full min-w-[820px] text-sm">

@@ -8,11 +8,14 @@ import {
     SlidersHorizontal,
     Wrench,
 } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import CeldaTalla from '@/components/sistema/visual/CeldaTalla.vue';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuLabel,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
@@ -35,36 +38,80 @@ import {
  * (`activos.condicion`) son capacidades INDEPENDIENTES: cada opción depende
  * sólo de su propio permiso (el backend revalida ambos).
  */
+type Variante = {
+    id: number;
+    talla: string | null;
+    cantidad: number;
+    minimo: number;
+};
+
 const props = defineProps<{
     puedeAjustar: boolean;
     puedeCondicion: boolean;
     puedeMinimos: boolean;
     activoHref?: string;
+    /** Con varias variantes, el menú pregunta primero sobre cuál se actúa. */
+    variantes?: Variante[];
 }>();
 
 const emit = defineEmits<{
-    'corregir-existencia': [];
-    'cambiar-condicion': [];
-    'configurar-minimo': [];
+    'corregir-existencia': [id?: number];
+    'cambiar-condicion': [id?: number];
+    'configurar-minimo': [id?: number];
 }>();
+
+const elegida = ref<Variante | null>(null);
+const actual = computed(() =>
+    props.variantes?.length === 1 ? props.variantes[0] : elegida.value,
+);
+const faltaElegir = computed(() => !!props.variantes?.length && !actual.value);
+const soloVer = computed(() => !props.puedeAjustar && !props.puedeCondicion);
 </script>
 
 <template>
     <DropdownMenu
         v-if="puedeAjustar || puedeCondicion || puedeMinimos || activoHref"
+        @update:open="elegida = null"
     >
         <DropdownMenuTrigger as-child>
-            <Button variant="outline" size="sm">
-                <Wrench class="size-3.5" />
-                Gestionar
-                <ChevronDown class="size-3.5 opacity-60" />
-            </Button>
+            <slot name="disparador">
+                <Button variant="outline" size="sm">
+                    <Wrench class="size-3.5" />
+                    Gestionar
+                    <ChevronDown class="size-3.5 opacity-60" />
+                </Button>
+            </slot>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" class="w-56">
+        <DropdownMenuContent
+            v-if="faltaElegir && !soloVer"
+            align="end"
+            class="w-64"
+        >
+            <DropdownMenuLabel>¿Cuál talla?</DropdownMenuLabel>
+            <div class="grid grid-cols-3 gap-1.5 p-1.5">
+                <DropdownMenuItem
+                    v-for="v in variantes"
+                    :key="v.id"
+                    class="cursor-pointer p-0"
+                    @select.prevent="elegida = v"
+                >
+                    <CeldaTalla v-bind="v" class="w-full" />
+                </DropdownMenuItem>
+            </div>
+        </DropdownMenuContent>
+        <DropdownMenuContent v-else align="end" class="w-56">
+            <DropdownMenuLabel v-if="actual" class="font-normal">
+                <b class="font-semibold">{{
+                    actual.talla ? `Talla ${actual.talla}` : 'Sin talla'
+                }}</b>
+                <span class="text-muted-foreground block text-xs">
+                    Hay {{ actual.cantidad }}, mínimo {{ actual.minimo }}
+                </span>
+            </DropdownMenuLabel>
             <DropdownMenuItem
                 v-if="puedeAjustar"
                 class="cursor-pointer"
-                @select="emit('corregir-existencia')"
+                @select="emit('corregir-existencia', actual?.id)"
             >
                 <SlidersHorizontal class="size-3.5" />
                 Corregir existencia
@@ -72,7 +119,7 @@ const emit = defineEmits<{
             <DropdownMenuItem
                 v-if="puedeCondicion"
                 class="cursor-pointer"
-                @select="emit('cambiar-condicion')"
+                @select="emit('cambiar-condicion', actual?.id)"
             >
                 <AlertTriangle class="size-3.5" />
                 Cambiar condición
@@ -80,7 +127,7 @@ const emit = defineEmits<{
             <DropdownMenuItem
                 v-if="puedeMinimos && !activoHref"
                 class="cursor-pointer"
-                @select="emit('configurar-minimo')"
+                @select="emit('configurar-minimo', actual?.id)"
             >
                 <Settings2 class="size-3.5" />
                 Configurar mínimo
