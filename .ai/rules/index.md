@@ -7,7 +7,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/{Acciones/{IniciarCambioServicio,GuardarDecisionesCambioServicio,CompletarCambioServicio,CancelarCambioServicio,CambiarServicioColaborador}.php,Servicios/ServicioCambioServicio.php,Models/CambioServicio*.php,Http/Controllers/CambioServicioController.php} | .ai/rules/acciones-controllers.md |
 | resources/js/pages/Inventario/Movimientos.vue,resources/js/pages/Entregas/Crear.vue,app/Policies/EntregaUniformePolicy.php,app/Acciones/CorregirEntrega.php | .ai/rules/acciones.md |
 | app/Http/Requests/Activos/GuardarActivoRequest.php,resources/js/pages/Activos/Formulario.vue,app/Http/Controllers/CategoriaActivoController.php | .ai/rules/activos-http-controllers.md |
-| app/Servicios/ServicioDistribucionActivo.php,app/Servicios/ServicioEstadoInventario.php,resources/js/components/sistema/DistribucionActualActivo.vue,resources/js/pages/Activos/Detalle.vue | .ai/rules/activos.md |
+| app/Servicios/ServicioDistribucionActivo.php,app/Servicios/ServicioEstadoInventario.php,resources/js/components/sistema/DistribucionActualActivo.vue,resources/js/components/sistema/DondeEstaActivo.vue,resources/js/pages/Activos/Detalle.vue | .ai/rules/activos.md |
 | resources/views/acuses/comprobante.blade.php,resources/views/acuses/comprobante-devolucion.blade.php | .ai/rules/acuses-views-acuses.md |
 | app/Servicios/ServicioEvidencias.php,app/Servicios/ServicioAcusePdf.php,app/Servicios/ServicioAcuseDevolucionPdf.php,resources/views/acuses/comprobante.blade.php,resources/views/acuses/comprobante-devolucion.blade.php | .ai/rules/acuses.md |
 | resources/js/components/almacenes/FormularioAlmacen.vue | .ai/rules/almacenes.md |

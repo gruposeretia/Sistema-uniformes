@@ -1,15 +1,9 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { MapPinned } from '@lucide/vue';
-import { computed, reactive } from 'vue';
+import { computed } from 'vue';
 import AyudaTooltip from '@/components/sistema/AyudaTooltip.vue';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-    ETIQUETA_VARIANTE,
-    etiquetaCantidadActual,
-    textoVariante,
-} from '@/lib/etiquetasCantidad';
 import { varianteBadgeFinalidad } from '@/lib/finalidadCustodia';
 
 type Grupo = 'almacen' | 'uso_personal' | 'redistribucion' | 'sin_clasificar';
@@ -48,15 +42,14 @@ export type DistribucionActivo = {
 };
 
 /**
- * "Distribución actual del activo": dónde está hoy cada pieza — en almacén o
+ * Dónde está hoy cada unidad de un activo con seguimiento individual (lo que
+ * va por cantidad se ve en `DondeEstaActivo.vue`) — en almacén o
  * bajo la custodia de alguien, con su finalidad. Todo lo calcula el backend
  * (`App\Servicios\ServicioDistribucionActivo`); aquí sólo se presenta, sin
  * volver a agrupar ni mezclar finalidades o custodios.
  */
 const props = defineProps<{
     distribucion: DistribucionActivo;
-    usaVariantes: boolean;
-    esIndividual: boolean;
 }>();
 
 const GRUPOS: { clave: Grupo; etiqueta: string }[] = [
@@ -65,21 +58,6 @@ const GRUPOS: { clave: Grupo; etiqueta: string }[] = [
     { clave: 'redistribucion', etiqueta: 'Para redistribuir' },
     { clave: 'sin_clasificar', etiqueta: 'Sin clasificar' },
 ];
-
-const filasPorGrupo = computed(() =>
-    GRUPOS.map((g) => ({
-        ...g,
-        filas: props.distribucion.filas.filter((f) => f.grupo === g.clave),
-    })).filter((g) => g.filas.length > 0),
-);
-
-/** Con miles de custodios, pintar todo de golpe congela la pantalla. */
-const FILAS_POR_TANDA = 50;
-const mostradas = reactive<Partial<Record<Grupo, number>>>({});
-
-function limite(grupo: Grupo): number {
-    return mostradas[grupo] ?? FILAS_POR_TANDA;
-}
 
 function varianteGrupo(grupo: Grupo) {
     return grupo === 'almacen'
@@ -114,7 +92,7 @@ const sinPiezas = computed(
     >
         <h2
             id="titulo-distribucion"
-            class="mb-1 flex items-center gap-2 text-sm font-semibold"
+            class="mb-3 flex items-center gap-2 text-sm font-semibold"
         >
             <MapPinned class="text-muted-foreground size-4" />
             Distribución actual del activo
@@ -123,10 +101,6 @@ const sinPiezas = computed(
                 etiqueta="Ayuda sobre la distribución actual"
             />
         </h2>
-        <p class="text-muted-foreground mb-3 text-xs">
-            Dónde está hoy cada pieza: en qué almacén o bajo la custodia de
-            quién, y con qué finalidad.
-        </p>
 
         <dl class="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div
@@ -145,91 +119,8 @@ const sinPiezas = computed(
             Este activo no tiene piezas en almacén ni bajo custodia.
         </p>
 
-        <!-- Por cantidad: una fila por almacén/custodio + variante + finalidad. -->
-        <div v-if="!esIndividual && filasPorGrupo.length" class="grid gap-3">
-            <div
-                v-for="g in filasPorGrupo"
-                :key="g.clave"
-                class="rounded-lg border p-3"
-            >
-                <p class="mb-2 flex items-center gap-2 text-sm font-medium">
-                    <Badge :variant="varianteGrupo(g.clave)" class="text-xs">{{
-                        g.etiqueta
-                    }}</Badge>
-                </p>
-                <ul class="divide-y text-sm">
-                    <li
-                        v-for="(f, i) in g.filas.slice(0, limite(g.clave))"
-                        :key="`${g.clave}-${i}`"
-                        class="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
-                    >
-                        <span class="min-w-0 font-medium break-words">
-                            <Link
-                                v-if="f.custodio"
-                                :href="`/colaboradores/${f.custodio.id}`"
-                                class="hover:underline"
-                                >{{ nombreCustodio(f.custodio) }}</Link
-                            >
-                            <template v-else>{{ f.almacen ?? '—' }}</template>
-                            <span
-                                v-if="
-                                    f.custodio && ubicacionCustodio(f.custodio)
-                                "
-                                class="text-muted-foreground block text-xs font-normal"
-                                >{{ ubicacionCustodio(f.custodio) }}</span
-                            >
-                        </span>
-                        <dl
-                            class="text-muted-foreground flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs sm:justify-end"
-                        >
-                            <div v-if="usaVariantes" class="flex gap-1">
-                                <dt>{{ ETIQUETA_VARIANTE }}:</dt>
-                                <dd class="text-foreground font-medium">
-                                    {{ textoVariante(f.talla) }}
-                                </dd>
-                            </div>
-                            <div class="flex gap-1">
-                                <dt>
-                                    {{ etiquetaCantidadActual(!!f.custodio) }}:
-                                </dt>
-                                <dd
-                                    class="text-foreground font-semibold tabular-nums"
-                                >
-                                    {{ f.cantidad }}
-                                </dd>
-                            </div>
-                        </dl>
-                    </li>
-                </ul>
-                <div
-                    v-if="g.filas.length > limite(g.clave)"
-                    class="mt-2 flex flex-wrap items-center gap-2 border-t pt-3 text-sm"
-                >
-                    <span class="text-muted-foreground flex-1"
-                        >Se muestran {{ limite(g.clave) }} de
-                        {{ g.filas.length }}</span
-                    >
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        @click="
-                            mostradas[g.clave] =
-                                limite(g.clave) + FILAS_POR_TANDA
-                        "
-                        >Ver más</Button
-                    >
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        @click="mostradas[g.clave] = g.filas.length"
-                        >Ver todos</Button
-                    >
-                </div>
-            </div>
-        </div>
-
         <!-- Seguimiento individual: una fila por unidad. -->
-        <template v-if="esIndividual && distribucion.unidades.length">
+        <template v-if="distribucion.unidades.length">
             <ul class="grid gap-2 sm:hidden">
                 <li
                     v-for="u in distribucion.unidades"
