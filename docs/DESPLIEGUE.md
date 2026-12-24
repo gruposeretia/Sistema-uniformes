@@ -53,6 +53,22 @@ php artisan queue:work             # si se usa cola (supervisor/systemd)
 php artisan schedule:work          # si se añaden tareas programadas
 ```
 
+### Actualizar un sistema ya en uso
+
+Respaldar antes la base de datos. `--render` deja lista la pantalla de
+mantenimiento (`resources/views/errors/503.blade.php`) sin depender de la
+aplicación mientras se actualiza.
+
+```
+php artisan down --render="errors::503" --retry=60
+git pull
+composer install --no-dev --optimize-autoloader
+npm ci && npm run build
+php artisan migrate --force
+php artisan optimize
+php artisan up
+```
+
 ## Servidor web
 
 - HTTPS obligatorio. Cabeceras recomendadas: `Strict-Transport-Security`,
