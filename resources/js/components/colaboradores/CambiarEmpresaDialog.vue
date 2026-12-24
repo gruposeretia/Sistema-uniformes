@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, useForm } from '@inertiajs/vue3';
-import { CircleAlert, Loader2 } from '@lucide/vue';
+import { ArrowRight, Building2, CircleAlert, Loader2 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import BuscadorAsync from '@/components/sistema/BuscadorAsync.vue';
 import InputError from '@/components/InputError.vue';
@@ -161,6 +161,8 @@ async function irAPaso2(): Promise<void> {
         const data = await res.json();
         custodia.value = (data.pendientes ?? []) as CustodiaFila[];
         tienePendientes.value = Boolean(data.tiene_pendientes);
+        // Sin nada por devolver no hay qué avisar: directo a confirmar.
+        if (!tienePendientes.value && paso.value === 2) paso.value = 3;
     } catch {
         errorCustodia.value =
             'No se pudo consultar la custodia pendiente. Inténtalo de nuevo.';
@@ -195,36 +197,48 @@ function confirmar(): void {
     <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
         <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
-                <DialogTitle>Transferir a otra empresa</DialogTitle>
-                <DialogDescription>
-                    Cambia la empresa / razón social del colaborador conservando
-                    el mismo registro, expediente e historial. Es distinto de
-                    «Cambiar servicio»: sólo se puede cuando no tiene activos
-                    pendientes de devolución, y el servicio queda sin asignar.
+                <DialogTitle>Cambiar empresa</DialogTitle>
+                <DialogDescription class="sr-only">
+                    Elige la empresa y la sucursal a las que pasa el
+                    colaborador. Conserva su expediente y su historial.
                 </DialogDescription>
             </DialogHeader>
 
-            <ol
-                class="text-muted-foreground flex items-center gap-2 text-xs font-medium"
+            <div
+                class="grid grid-cols-[1fr_auto_1fr] items-start gap-2 py-3 text-center text-sm"
             >
-                <li :class="{ 'text-foreground': paso === 1 }">1 · Destino</li>
-                <li aria-hidden="true">›</li>
-                <li :class="{ 'text-foreground': paso === 2 }">2 · Custodia</li>
-                <li aria-hidden="true">›</li>
-                <li :class="{ 'text-foreground': paso === 3 }">
-                    3 · Confirmar
-                </li>
-            </ol>
+                <div class="min-w-0">
+                    <span
+                        class="mx-auto mb-2.5 flex size-20 items-center justify-center rounded-2xl bg-[#5d86b0]/20 text-[#3f6489] dark:text-[#a9c4df]"
+                    >
+                        <Building2 class="size-9" />
+                    </span>
+                    <p class="text-muted-foreground text-xs">Sale de</p>
+                    <p class="font-semibold break-words">
+                        {{ empresaActualNombre ?? 'Sin empresa' }}
+                    </p>
+                </div>
+                <ArrowRight class="text-muted-foreground mt-7 size-6" />
+                <div class="min-w-0">
+                    <span
+                        :class="[
+                            'mx-auto mb-2.5 flex size-20 items-center justify-center rounded-2xl transition-colors',
+                            empresaSel
+                                ? 'bg-[#4f9a83]/20 text-[#2f6b5a] dark:text-[#9fd0c0]'
+                                : 'text-muted-foreground border-2 border-dashed',
+                        ]"
+                    >
+                        <Building2 class="size-9" />
+                    </span>
+                    <p class="text-muted-foreground text-xs">Pasa a</p>
+                    <p class="font-semibold break-words">
+                        {{ empresaSel?.nombre ?? 'Por elegir' }}
+                    </p>
+                </div>
+            </div>
 
             <!-- Paso 1: destino -->
             <div v-if="paso === 1" class="space-y-4">
-                <div class="bg-muted/40 rounded-lg p-3 text-sm">
-                    <span class="text-muted-foreground text-xs"
-                        >Empresa actual</span
-                    >
-                    <p class="font-medium">{{ empresaActualNombre ?? '—' }}</p>
-                </div>
-
                 <div class="grid gap-1.5">
                     <Label for="ce-empresa">Empresa de destino</Label>
                     <BuscadorAsync
@@ -324,27 +338,12 @@ function confirmar(): void {
                             >
                         </Button>
                     </div>
-
-                    <p
-                        v-else
-                        class="rounded-lg border border-emerald-500/40 bg-emerald-50/60 p-3 text-sm text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
-                    >
-                        El colaborador no tiene activos pendientes de
-                        devolución. Puedes continuar.
-                    </p>
                 </template>
             </div>
 
             <!-- Paso 3: confirmación -->
             <div v-else class="space-y-4">
                 <dl class="grid gap-2 text-sm">
-                    <div class="flex justify-between gap-3">
-                        <dt class="text-muted-foreground">Empresa</dt>
-                        <dd class="text-right">
-                            {{ empresaActualNombre ?? '—' }} →
-                            <strong>{{ empresaSel?.nombre }}</strong>
-                        </dd>
-                    </div>
                     <div class="flex justify-between gap-3">
                         <dt class="text-muted-foreground">Sucursal destino</dt>
                         <dd class="text-right font-medium">
@@ -361,9 +360,7 @@ function confirmar(): void {
                     </div>
                     <div class="flex justify-between gap-3">
                         <dt class="text-muted-foreground">N.º de empleado</dt>
-                        <dd class="text-right">
-                            Se generará uno nuevo para la empresa de destino
-                        </dd>
+                        <dd class="text-right">Se genera uno nuevo</dd>
                     </div>
                 </dl>
 
@@ -395,7 +392,7 @@ function confirmar(): void {
                     type="button"
                     variant="ghost"
                     :disabled="form.processing"
-                    @click="paso = ((paso as number) - 1) as 1 | 2 | 3"
+                    @click="paso = 1"
                 >
                     Atrás
                 </Button>
@@ -408,12 +405,7 @@ function confirmar(): void {
                 >
                     Continuar
                 </Button>
-                <Button
-                    v-else-if="paso === 2"
-                    type="button"
-                    :disabled="cargandoCustodia || tienePendientes"
-                    @click="paso = 3"
-                >
+                <Button v-else-if="paso === 2" type="button" disabled>
                     Continuar
                 </Button>
                 <Button

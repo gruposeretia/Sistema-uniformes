@@ -1,15 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import {
-    Boxes,
-    Building2,
-    Layers,
-    Package,
-    PackagePlus,
-    Plus,
-    Search,
-    X,
-} from '@lucide/vue';
+import { Boxes, Building2, PackagePlus, Plus, Search, X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import BotonEditar from '@/components/sistema/BotonEditar.vue';
 import BotonEliminar from '@/components/sistema/BotonEliminar.vue';
@@ -32,7 +23,9 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
+import { estiloActivo } from '@/lib/estilosPerfil';
 import type { EmpresaAutorizada } from '@/types/sistema';
+import '../../../css/perfil.css';
 
 type OpcionTipo = { id: number; nombre: string };
 type OpcionCategoria = {
@@ -99,6 +92,14 @@ defineOptions({
 // mostrar, así que la card/tabla no presume un número.
 function mostrarExistencias(a: Activo): boolean {
     return a.tipo_control === 'cantidad' || !!props.filtros.almacen_id;
+}
+
+function textoPorSurtir(a: Activo): string {
+    if (!a.tallas.length) return 'Por surtir';
+
+    return a.tallas_bajo_minimo === 1
+        ? '1 talla por surtir'
+        : `${a.tallas_bajo_minimo} tallas por surtir`;
 }
 
 const buscar = ref(props.filtros.buscar);
@@ -322,10 +323,7 @@ const vista = useVistaPreferida('activos');
     <Head title="Activos" />
 
     <div class="flex flex-col gap-4 p-4">
-        <EncabezadoPagina
-            titulo="Activos"
-            descripcion="Administra los bienes y prendas que la empresa entrega o mantiene en inventario: uniformes, equipo de cómputo, dispositivos y accesorios."
-        >
+        <EncabezadoPagina titulo="Activos">
             <template #acciones>
                 <BotonesExportar
                     endpoint="/activos/exportar"
@@ -549,112 +547,63 @@ const vista = useVistaPreferida('activos');
                 role="button"
                 tabindex="0"
                 :aria-label="`Ver detalle de ${a.nombre}`"
-                class="group focus-visible:ring-ring hover:border-primary/20 flex min-w-0 cursor-pointer flex-col gap-3 rounded-xl border p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                class="group focus-visible:ring-ring hover:border-primary/40 flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border transition-colors focus-visible:ring-2 focus-visible:outline-none"
                 @click="router.visit(`/activos/${a.id}`)"
                 @keydown.enter="router.visit(`/activos/${a.id}`)"
                 @keydown.space.prevent="router.visit(`/activos/${a.id}`)"
             >
-                <div class="flex items-start justify-between gap-2">
-                    <div class="flex min-w-0 items-center gap-2.5">
-                        <span
-                            class="bg-muted/60 flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border"
-                        >
-                            <img
-                                v-if="a.imagen_url"
-                                :src="a.imagen_url"
-                                :alt="a.nombre"
-                                class="size-full object-cover"
-                            />
-                            <Package
-                                v-else
-                                class="text-muted-foreground size-5"
-                            />
-                        </span>
-                        <div class="min-w-0">
-                            <p class="truncate font-medium">{{ a.nombre }}</p>
-                            <p
-                                class="text-muted-foreground flex items-center gap-1 font-mono text-xs"
-                            >
-                                {{ a.codigo ?? '—' }}
-                            </p>
-                            <p
-                                class="text-muted-foreground mt-0.5 flex items-center gap-1 text-xs"
-                            >
-                                <Building2 class="size-3 shrink-0" />
-                                <span
-                                    class="truncate"
-                                    :title="
-                                        a.empresa.nombre_comercial ?? undefined
-                                    "
-                                    >{{
-                                        a.empresa.nombre_comercial ?? '—'
-                                    }}</span
-                                >
-                            </p>
-                        </div>
-                    </div>
-                    <Badge :variant="a.activo ? 'success' : 'secondary'">
-                        {{ a.activo ? 'Activo' : 'Eliminado' }}
-                    </Badge>
-                </div>
-
-                <div class="flex min-w-0 flex-wrap gap-1.5">
-                    <Badge
-                        v-if="a.tipo"
-                        variant="outline"
-                        class="max-w-full gap-1"
-                    >
-                        <Layers class="size-3 shrink-0" />
-                        <span class="truncate">{{ a.tipo }}</span>
-                    </Badge>
-                    <Badge variant="outline" class="gap-1">
-                        <Boxes class="size-3" /> {{ a.tipo_control_etiqueta }}
-                    </Badge>
-                    <Badge
-                        v-if="a.categoria"
-                        variant="secondary"
-                        class="max-w-full truncate"
-                    >
-                        {{ a.categoria }}
-                    </Badge>
-                </div>
-
-                <div v-if="a.tallas.length" class="flex flex-wrap gap-1">
-                    <span
-                        v-for="t in a.tallas.slice(0, 6)"
-                        :key="t"
-                        class="bg-muted/60 rounded px-1.5 py-0.5 font-mono text-[11px]"
-                    >
-                        {{ t }}
-                    </span>
-                    <span
-                        v-if="a.tallas.length > 6"
-                        class="text-muted-foreground text-[11px]"
-                    >
-                        +{{ a.tallas.length - 6 }}
-                    </span>
-                </div>
-                <p v-else class="text-muted-foreground text-xs">
-                    Sin variantes / tallas
-                </p>
-
                 <div
-                    v-if="mostrarExistencias(a)"
-                    class="text-muted-foreground flex items-center gap-2 text-xs"
+                    class="pf-plato relative flex h-20 shrink-0 items-center justify-center"
+                    :style="{ '--color': estiloActivo(a.nombre).color }"
                 >
-                    <span
-                        >Existencias:
-                        <b class="text-foreground">{{ a.existencias }}</b></span
+                    <img
+                        v-if="a.imagen_url"
+                        :src="a.imagen_url"
+                        alt=""
+                        loading="lazy"
+                        class="size-full object-cover"
+                    />
+                    <component
+                        :is="estiloActivo(a.nombre).icono"
+                        v-else
+                        class="pf-dibujo size-12"
+                        stroke-width="1.6"
+                    />
+                    <Badge
+                        v-if="!a.activo"
+                        variant="secondary"
+                        class="absolute top-2 right-2"
+                        >Eliminado</Badge
                     >
-                    <span
-                        v-if="a.tallas_bajo_minimo > 0"
-                        class="text-destructive"
-                    >
-                        {{ a.tallas_bajo_minimo }} bajo mínimo
-                    </span>
                 </div>
 
-                <div class="mt-auto flex flex-wrap gap-2 pt-1">
+                <div class="min-h-32 px-4 pt-3">
+                    <p class="leading-tight font-semibold break-words">
+                        {{ a.nombre }}
+                    </p>
+                    <p class="text-muted-foreground mt-0.5 text-xs">
+                        {{ a.empresa.nombre_comercial ?? '—' }}
+                    </p>
+                    <template v-if="mostrarExistencias(a)">
+                        <p class="mt-2 text-sm">
+                            <b class="text-lg leading-none">{{
+                                a.existencias.toLocaleString('es-MX')
+                            }}</b>
+                            {{ a.existencias === 1 ? 'pieza' : 'piezas' }}
+                        </p>
+                        <p
+                            v-if="a.tallas_bajo_minimo > 0"
+                            class="text-destructive text-xs"
+                        >
+                            {{ textoPorSurtir(a) }}
+                        </p>
+                    </template>
+                    <p v-else class="text-muted-foreground mt-2 text-sm">
+                        Se controla por unidad
+                    </p>
+                </div>
+
+                <div class="mt-auto flex flex-wrap gap-2 px-4 pb-4">
                     <BotonVer :href="`/activos/${a.id}`" @click.stop />
                     <BotonEditar
                         v-if="permisos.editar"
