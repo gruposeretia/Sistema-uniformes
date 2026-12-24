@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { MapPinned } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, reactive } from 'vue';
 import AyudaTooltip from '@/components/sistema/AyudaTooltip.vue';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
     ETIQUETA_VARIANTE,
     etiquetaCantidadActual,
@@ -71,6 +72,14 @@ const filasPorGrupo = computed(() =>
         filas: props.distribucion.filas.filter((f) => f.grupo === g.clave),
     })).filter((g) => g.filas.length > 0),
 );
+
+/** Con miles de custodios, pintar todo de golpe congela la pantalla. */
+const FILAS_POR_TANDA = 50;
+const mostradas = reactive<Partial<Record<Grupo, number>>>({});
+
+function limite(grupo: Grupo): number {
+    return mostradas[grupo] ?? FILAS_POR_TANDA;
+}
 
 function varianteGrupo(grupo: Grupo) {
     return grupo === 'almacen'
@@ -150,7 +159,7 @@ const sinPiezas = computed(
                 </p>
                 <ul class="divide-y text-sm">
                     <li
-                        v-for="(f, i) in g.filas"
+                        v-for="(f, i) in g.filas.slice(0, limite(g.clave))"
                         :key="`${g.clave}-${i}`"
                         class="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                     >
@@ -192,6 +201,30 @@ const sinPiezas = computed(
                         </dl>
                     </li>
                 </ul>
+                <div
+                    v-if="g.filas.length > limite(g.clave)"
+                    class="mt-2 flex flex-wrap items-center gap-2 border-t pt-3 text-sm"
+                >
+                    <span class="text-muted-foreground flex-1"
+                        >Se muestran {{ limite(g.clave) }} de
+                        {{ g.filas.length }}</span
+                    >
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        @click="
+                            mostradas[g.clave] =
+                                limite(g.clave) + FILAS_POR_TANDA
+                        "
+                        >Ver más</Button
+                    >
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        @click="mostradas[g.clave] = g.filas.length"
+                        >Ver todos</Button
+                    >
+                </div>
             </div>
         </div>
 

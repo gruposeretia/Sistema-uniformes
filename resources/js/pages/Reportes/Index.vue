@@ -54,7 +54,9 @@ import {
 import { useVistaPreferida } from '@/composables/useVistaPreferida';
 import type { EmpresaAutorizada, Paginado } from '@/types/sistema';
 
-const VueApexCharts = defineAsyncComponent(() => import('vue3-apexcharts'));
+const VueApexCharts = defineAsyncComponent(
+    () => import('@/components/sistema/graficas/apex'),
+);
 
 // Mismo patrón que el Dashboard (`Panel.vue`): retrasar el montaje de
 // ApexCharts un frame evita que calcule su ancho contra un contenedor que

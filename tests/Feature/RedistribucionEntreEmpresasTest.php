@@ -449,8 +449,7 @@ describe('distribución actual del activo con custodia en otra empresa', functio
         $this->sucursalB->update(['nombre' => 'Legionarios']);
         $this->colaboradorB->update(['nombre_completo' => 'Miguel Aguilar Mondragón']);
 
-        $this->distribucion = fn (Activo $activo): array => $this->actingAs($this->admin)
-            ->get("/activos/{$activo->id}")->assertOk()->viewData('page')['props']['distribucion'];
+        $this->distribucion = fn (Activo $activo): array => distribucionDelActivo($this, $this->admin, $activo);
 
         $this->filaDe = fn (array $distribucion, Colaborador $colaborador): array => collect($distribucion['filas'])
             ->where('custodio.id', $colaborador->id)->values()->all();

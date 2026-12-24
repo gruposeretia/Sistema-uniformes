@@ -750,7 +750,9 @@ class ActivoController extends Controller
             'resumenCantidades' => $estadoCantidades['resumen'] ?? null,
             'desgloseCantidades' => $estadoCantidades['desglose'] ?? null,
             // Dónde está hoy cada pieza: almacén o custodio + finalidad.
-            'distribucion' => $this->distribucion->paraActivo($activo),
+            // Diferido: con miles de entregas es lo más pesado de la pantalla, y
+            // el resto del detalle no tiene por qué esperarlo.
+            'distribucion' => Inertia::defer(fn (): array => $this->distribucion->paraActivo($activo)),
             'resumenUnidades' => $resumenUnidades === null ? null : [
                 'en_almacen' => $enAlmacenDisponibles,
                 'no_disponibles' => $noDisponiblesEnAlmacen,

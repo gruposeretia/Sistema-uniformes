@@ -56,8 +56,10 @@ beforeEach(function () {
         'activos' => [($this->camisas)(1, 'uso_personal'), ($this->camisas)(9, 'redistribucion')],
     ])->assertSessionHasNoErrors();
 
-    $this->props = fn (Activo $activo): array => $this->actingAs($this->admin)->get("/activos/{$activo->id}")
-        ->assertOk()->viewData('page')['props'];
+    $this->props = fn (Activo $activo): array => [
+        ...$this->actingAs($this->admin)->get("/activos/{$activo->id}")->assertOk()->viewData('page')['props'],
+        'distribucion' => distribucionDelActivo($this, $this->admin, $activo),
+    ];
 
     /** Filas legibles: [grupo, custodio o almacén, talla, cantidad]. */
     $this->filas = fn (array $props): array => collect($props['distribucion']['filas'])

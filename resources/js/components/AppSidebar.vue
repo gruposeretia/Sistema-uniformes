@@ -322,6 +322,8 @@ const grupos = computed<Grupo[]>(() =>
                         >
                             <Link
                                 :href="enlace.href"
+                                prefetch
+                                cache-for="5s"
                                 @success="cerrarSidebarSiMovil(sidebar)"
                             >
                                 <component :is="enlace.icono" />

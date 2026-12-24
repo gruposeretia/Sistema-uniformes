@@ -434,3 +434,21 @@ function clasificacionActivo(?CategoriaActivo $categoria = null): array
         'categoria_id' => $categoria->id,
     ];
 }
+
+/**
+ * "Distribución actual del activo": la página la pide aparte (prop diferido),
+ * con la misma petición parcial que hace el navegador.
+ *
+ * @return array<string, mixed>
+ */
+function distribucionDelActivo(TestCase $test, User $usuario, Activo $activo): array
+{
+    $version = $test->actingAs($usuario)->get("/activos/{$activo->id}")->assertOk()->viewData('page')['version'];
+
+    return $test->actingAs($usuario)->get("/activos/{$activo->id}", [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => (string) $version,
+        'X-Inertia-Partial-Component' => 'Activos/Detalle',
+        'X-Inertia-Partial-Data' => 'distribucion',
+    ])->assertOk()->json('props.distribucion');
+}

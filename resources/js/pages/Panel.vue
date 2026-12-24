@@ -151,7 +151,9 @@ defineOptions({
 // ApexCharts es una librería pesada: cargarla de forma asíncrona permite que
 // los KPIs y filtros (lo primero que el usuario necesita ver) se rendericen
 // sin esperar a que se descargue y evalúe el bundle completo de gráficas.
-const VueApexCharts = defineAsyncComponent(() => import('vue3-apexcharts'));
+const VueApexCharts = defineAsyncComponent(
+    () => import('@/components/sistema/graficas/apex'),
+);
 
 // Las 5 gráficas montan simultáneamente en cuanto el chunk resuelve; retrasar
 // su montaje un frame (tras el primer paint de KPIs/filtros, que es lo que el

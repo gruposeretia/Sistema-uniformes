@@ -92,7 +92,9 @@ class ServicioReportes
     public function metricasEntregas($empresaIds, $sucursalesPermitidas, array $filtros): array
     {
         $base = $this->consultaEntregas($empresaIds, $sucursalesPermitidas, $filtros)->reorder();
-        $entregaIds = (clone $base)->pluck('id');
+        // Subconsulta, nunca la lista de ids: con decenas de miles de entregas
+        // viajaban todos de ida y vuelta en cada una de las consultas.
+        $entregaIds = (clone $base)->select('entregas_uniformes.id');
 
         $detalles = DetalleEntrega::query()->whereIn('entrega_uniforme_id', $entregaIds);
 
@@ -104,6 +106,9 @@ class ServicioReportes
             ->selectRaw('activo_id, talla_id, MAX(activo_nombre_snapshot) as nombre, MAX(talla_valor_snapshot) as talla, SUM(cantidad) as piezas')
             ->groupBy('activo_id', 'talla_id')
             ->orderByDesc('piezas')
+            // Desempate fijo: el mismo top en pantalla, Excel y PDF.
+            ->orderBy('activo_id')
+            ->orderBy('talla_id')
             ->limit(10)
             ->get()
             ->map(fn ($fila): array => [
@@ -119,18 +124,26 @@ class ServicioReportes
             ->selectRaw('sucursales.nombre as sucursal, SUM(detalles_entrega.cantidad) as piezas')
             ->groupBy('sucursales.id', 'sucursales.nombre')
             ->orderByDesc('piezas')
+            ->orderBy('sucursales.id')
             ->get()
             ->map(fn ($fila): array => [
                 'sucursal' => (string) $fila->getAttribute('sucursal'),
                 'piezas' => (int) $fila->getAttribute('piezas'),
             ])->values()->all();
 
+        $totalesEntregas = (clone $base)->toBase()
+            ->selectRaw('COUNT(*) as entregas, COUNT(DISTINCT colaborador_id) as colaboradores')
+            ->first();
+        $totalesDetalles = (clone $detalles)->toBase()
+            ->selectRaw('COUNT(*) as renglones, SUM(cantidad) as piezas, COUNT(DISTINCT activo_id) as tipos_activos')
+            ->first();
+
         return [
-            'entregas' => $entregaIds->count(),
-            'renglones' => (clone $detalles)->count(),
-            'piezas' => (int) (clone $detalles)->sum('cantidad'),
-            'colaboradores' => (clone $base)->distinct()->count('colaborador_id'),
-            'tipos_activos' => (clone $detalles)->distinct()->count('activo_id'),
+            'entregas' => (int) $totalesEntregas?->entregas,
+            'renglones' => (int) $totalesDetalles?->renglones,
+            'piezas' => (int) $totalesDetalles?->piezas,
+            'colaboradores' => (int) $totalesEntregas?->colaboradores,
+            'tipos_activos' => (int) $totalesDetalles?->tipos_activos,
             'top_activos' => $topActivos,
             'por_sucursal' => $porSucursal,
         ];
@@ -153,13 +166,14 @@ class ServicioReportes
      */
     public function serieEntregasVsDevoluciones($empresaIds, $sucursalesPermitidas, array $filtros): array
     {
-        $entregaIds = $this->consultaEntregas($empresaIds, $sucursalesPermitidas, $filtros)->reorder()->pluck('id');
-
-        $filasEntregas = DetalleEntrega::query()
+        // Sumado por día en la base de datos: a PHP sólo llega una fila por día.
+        $entregadasPorDia = DetalleEntrega::query()
             ->join('entregas_uniformes', 'entregas_uniformes.id', '=', 'detalles_entrega.entrega_uniforme_id')
-            ->whereIn('entregas_uniformes.id', $entregaIds)
-            ->get(['entregas_uniformes.fecha_entrega as fecha', 'detalles_entrega.cantidad'])
-            ->map(fn ($f): array => ['fecha' => Carbon::parse($f->getAttribute('fecha'))->toDateString(), 'cantidad' => (int) $f->getAttribute('cantidad')]);
+            ->whereIn('entregas_uniformes.id', $this->consultaEntregas($empresaIds, $sucursalesPermitidas, $filtros)->reorder()->select('entregas_uniformes.id'))
+            ->toBase()
+            ->selectRaw('DATE(entregas_uniformes.fecha_entrega) as dia, SUM(detalles_entrega.cantidad) as piezas')
+            ->groupBy('dia')
+            ->pluck('piezas', 'dia');
 
         $devolucionesQuery = Devolucion::query()
             ->whereIn('empresa_id', $empresaIds)
@@ -169,17 +183,17 @@ class ServicioReportes
             ->when($filtros['desde'] ?? null, fn ($q, $v) => $q->whereDate('fecha', '>=', $v))
             ->when($filtros['hasta'] ?? null, fn ($q, $v) => $q->whereDate('fecha', '<=', $v));
 
-        $devolucionIds = $devolucionesQuery->pluck('id');
-
-        $filasDevoluciones = DetalleDevolucion::query()
+        $devueltasPorDia = DetalleDevolucion::query()
             ->join('devoluciones', 'devoluciones.id', '=', 'detalles_devolucion.devolucion_id')
-            ->whereIn('devoluciones.id', $devolucionIds)
-            ->get(['devoluciones.fecha as fecha', 'detalles_devolucion.cantidad'])
-            ->map(fn ($f): array => ['fecha' => Carbon::parse($f->getAttribute('fecha'))->toDateString(), 'cantidad' => (int) $f->getAttribute('cantidad')]);
+            ->whereIn('devoluciones.id', $devolucionesQuery->select('devoluciones.id'))
+            ->toBase()
+            ->selectRaw('DATE(devoluciones.fecha) as dia, SUM(detalles_devolucion.cantidad) as piezas')
+            ->groupBy('dia')
+            ->pluck('piezas', 'dia');
 
-        $todasFechas = $filasEntregas->pluck('fecha')->merge($filasDevoluciones->pluck('fecha'));
+        $dias = $entregadasPorDia->keys()->merge($devueltasPorDia->keys());
 
-        if ($todasFechas->isEmpty()) {
+        if ($dias->isEmpty()) {
             return ['granularidad' => 'diaria', 'periodos' => [], 'entregadas' => [], 'devueltas' => []];
         }
 
@@ -187,15 +201,18 @@ class ServicioReportes
             $desde = Carbon::parse($filtros['desde']);
             $hasta = Carbon::parse($filtros['hasta']);
         } else {
-            $desde = Carbon::parse($todasFechas->min());
-            $hasta = Carbon::parse($todasFechas->max());
+            $desde = Carbon::parse($dias->min());
+            $hasta = Carbon::parse($dias->max());
         }
 
         $granularidad = $desde->diffInDays($hasta) > 31 ? 'mensual' : 'diaria';
-        $clave = fn (string $fecha): string => $granularidad === 'mensual' ? Carbon::parse($fecha)->format('Y-m') : $fecha;
+        // Los días vienen como `Y-m-d`: los primeros 7 caracteres son el mes.
+        $agrupar = fn (Collection $porDia): Collection => $porDia
+            ->groupBy(fn (mixed $piezas, string $dia): string => $granularidad === 'mensual' ? substr($dia, 0, 7) : $dia)
+            ->map(fn (Collection $g): int => (int) $g->sum());
 
-        $entregadasPorClave = $filasEntregas->groupBy(fn (array $f): string => $clave($f['fecha']))->map(fn (Collection $g): int => (int) $g->sum('cantidad'));
-        $devueltasPorClave = $filasDevoluciones->groupBy(fn (array $f): string => $clave($f['fecha']))->map(fn (Collection $g): int => (int) $g->sum('cantidad'));
+        $entregadasPorClave = $agrupar($entregadasPorDia);
+        $devueltasPorClave = $agrupar($devueltasPorDia);
 
         $periodos = $entregadasPorClave->keys()->merge($devueltasPorClave->keys())->unique()->sort()->values();
 

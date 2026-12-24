@@ -194,7 +194,7 @@ it('una unidad de JSIG entregada a Wilberth conserva su propietaria, se ve en su
     $this->actingAs($cuentaWilberth)->get('/mis-activos')->assertOk()
         ->assertInertia(fn ($page) => $page->where('redistribuir.0.codigo', $unidad->codigo));
 
-    $distribucion = $this->actingAs($this->admin)->get("/activos/{$laptop->id}")->assertOk()->viewData('page')['props']['distribucion'];
+    $distribucion = distribucionDelActivo($this, $this->admin, $laptop);
     expect($distribucion['unidades'][0]['custodio'])->toMatchArray(['id' => $this->wilberth->id, 'empresa' => 'INMAG', 'otra_empresa' => true]);
 
     // Redistribuible después (su finalidad lo permite).
@@ -324,7 +324,7 @@ it('la devolución de Wilberth regresa al stock de JSIG, nunca al de INMAG', fun
 it('la distribución actual del activo de JSIG muestra a Wilberth como custodio', function () {
     ($this->entregar)($this->yatziry)->assertSessionHasNoErrors();
 
-    $distribucion = $this->actingAs($this->admin)->get("/activos/{$this->camisa->id}")->assertOk()->viewData('page')['props']['distribucion'];
+    $distribucion = distribucionDelActivo($this, $this->admin, $this->camisa);
     $fila = collect($distribucion['filas'])->firstWhere('custodio.id', $this->wilberth->id);
 
     expect($fila)->toMatchArray(['grupo' => 'uso_personal', 'cantidad' => 5])

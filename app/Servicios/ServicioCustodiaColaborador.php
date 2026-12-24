@@ -571,7 +571,9 @@ class ServicioCustodiaColaborador
      * saldo, o al menos una unidad identificada todavía asignada). Es el
      * filtro que debe alimentar cualquier selector de "Entrega de origen":
      * una entrega totalmente devuelta y confirmada nunca debe volver a
-     * ofrecerse. Correlacionado en SQL, sin N+1.
+     * ofrecerse. En SQL, sin N+1. Lo redistribuido se suma UNA vez en una
+     * tabla derivada: `detalle_origen_id` es casi siempre null y, si se busca
+     * renglón por renglón, el motor descarta su índice y recorre toda la tabla.
      *
      * @param  Builder<EntregaUniforme>  $query
      * @return Builder<EntregaUniforme>
@@ -592,12 +594,17 @@ class ServicioCustodiaColaborador
                         from incidencias_custodia ic
                         where ic.detalle_entrega_id = detalles_entrega.id
                     ) + (
-                        select coalesce(sum(dr.cantidad), 0)
-                        from detalles_entrega dr
-                        inner join entregas_uniformes er on er.id = dr.entrega_uniforme_id
-                        where dr.detalle_origen_id = detalles_entrega.id
-                        and er.estado != ?
-                        and er.deleted_at is null
+                        select coalesce(sum(redistribuido.total), 0)
+                        from (
+                            select dr.detalle_origen_id, sum(dr.cantidad) as total
+                            from detalles_entrega dr
+                            inner join entregas_uniformes er on er.id = dr.entrega_uniforme_id
+                            where dr.detalle_origen_id is not null
+                            and er.estado != ?
+                            and er.deleted_at is null
+                            group by dr.detalle_origen_id
+                        ) redistribuido
+                        where redistribuido.detalle_origen_id = detalles_entrega.id
                     )', [EstadoDevolucion::Confirmada->value, EstadoEntrega::Anulada->value]);
             })->orWhereHas('detalles', function (Builder $d) {
                 // La unidad sigue asignada Y sigue en manos del colaborador

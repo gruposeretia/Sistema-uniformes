@@ -18,6 +18,7 @@ import AgregarExistenciasDialog from '@/components/sistema/AgregarExistenciasDia
 import AjustarExistenciaDialog from '@/components/sistema/AjustarExistenciaDialog.vue';
 import AyudaTooltip from '@/components/sistema/AyudaTooltip.vue';
 import BotonEditar from '@/components/sistema/BotonEditar.vue';
+import { Skeleton } from '@/components/ui/skeleton';
 import DistribucionActualActivo from '@/components/sistema/DistribucionActualActivo.vue';
 import type { DistribucionActivo } from '@/components/sistema/DistribucionActualActivo.vue';
 import GestionarUnidadDialog from '@/components/sistema/GestionarUnidadDialog.vue';
@@ -90,7 +91,8 @@ const props = defineProps<{
     usaVariantes: boolean;
     resumenCantidades: Record<EstadoCantidad, number> | null;
     desgloseCantidades: AlmacenEstadoCantidad[] | null;
-    distribucion: DistribucionActivo;
+    /** Llega aparte, después de abrir la página. */
+    distribucion?: DistribucionActivo;
     resumenUnidades: {
         en_almacen: number;
         no_disponibles: number;
@@ -1022,7 +1024,21 @@ function confirmarMinimoMasivo(): void {
             </div>
         </div>
 
+        <section
+            v-if="!distribucion"
+            id="distribucion-actual"
+            class="grid gap-3 rounded-xl border p-4"
+            role="status"
+            aria-label="Cargando la distribución del activo"
+        >
+            <Skeleton class="h-5 w-56" />
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Skeleton v-for="n in 4" :key="n" class="h-20 rounded-lg" />
+            </div>
+            <Skeleton v-for="n in 4" :key="n" class="h-9" />
+        </section>
         <DistribucionActualActivo
+            v-else
             :distribucion="distribucion"
             :usa-variantes="usaVariantes"
             :es-individual="activo.tipo_control === 'individual'"
