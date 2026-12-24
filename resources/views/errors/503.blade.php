@@ -40,22 +40,6 @@
             background: radial-gradient(110% 80% at 50% 45%, var(--azul) 0%, var(--marino) 50%, var(--noche) 100%);
         }
 
-        /* Riel de uniformes: dos tandas iguales, así el recorrido no se corta. */
-        .riel { position: relative; flex: none; height: clamp(112px, 21vh, 176px); overflow: hidden; }
-        .riel::before {
-            content: ''; position: absolute; inset: 20px 0 auto; height: 6px;
-            background: linear-gradient(#c5d0da, #6d7a87);
-            box-shadow: 0 3px 8px rgba(0, 0, 0, .35);
-        }
-        .tandas { position: absolute; top: 11px; left: 0; height: calc(100% - 14px); display: flex; width: max-content; animation: pasar 48s linear infinite; }
-        .tanda { display: flex; }
-        .prenda { width: clamp(120px, 14vw, 200px); height: 100%; display: flex; justify-content: center; }
-        .prenda svg { height: 100%; width: auto; transform-origin: 50% 8%; animation: mecer 2.8s ease-in-out infinite alternate; }
-        .prenda:nth-child(2n) svg { animation-duration: 3.3s; animation-delay: -1.2s; }
-        .prenda:nth-child(3n) svg { animation-duration: 2.5s; animation-delay: -.6s; }
-        @keyframes pasar { to { transform: translateX(-50%); } }
-        @keyframes mecer { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
-
         main {
             flex: 1; width: 100%; max-width: 42rem; margin: 0 auto;
             padding: 12px max(20px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
@@ -106,44 +90,9 @@
 <body>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
         <defs>
-            <g id="gancho" fill="none" stroke="#c5d0da" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M43 12a7 7 0 1 1 10 6c-2 1-3 2-3 4v5L24 41h52L50 27" />
-            </g>
-            <g id="camisa">
-                <path d="M36 35 14 46 5 70l13 6 6-11v53h52V65l6 11 13-6-9-24-22-11c-3 6-8 9-14 9s-11-3-14-9Z" fill="#6f9fc9" />
-                <path d="M36 35c3 6 8 9 14 9s11-3 14-9l-6-3c-2 3-5 4-8 4s-6-1-8-4Z" fill="#4c7ba6" />
-                <path d="M50 46v72" stroke="#4c7ba6" stroke-width="2" /><path d="M57 60h12v11l-6 3-6-3Z" fill="#4c7ba6" />
-            </g>
-            <g id="chaleco">
-                <path d="M34 35 24 46l4 18-4 10v44h23V62L36 36Zm32 0 10 11-4 18 4 10v44H53V62l11-26Z" fill="#e58a3c" />
-                <path d="M24 82h23v8H24Zm29 0h23v8H53ZM24 99h23v8H24Zm29 0h23v8H53Z" fill="#f3f0c9" />
-            </g>
-            <g id="pantalon">
-                <path d="M29 39h42l5 81H56l-6-55-6 55H24Z" fill="#7d8894" />
-                <path d="M29 39h42l.6 8H28.400Z" fill="#59636e" /><path d="M50 47v18" stroke="#59636e" stroke-width="2" />
-            </g>
-            <g id="chamarra">
-                <path d="M34 34 13 45 6 92l13 3 6-29v52h50V66l6 29 13-3-7-47-21-11-16 9Z" fill="#c4d6e6" />
-                <path d="M34 34 50 43l16-9-5-4H39Z" fill="#87a5c0" /><path d="M50 43v75" stroke="#87a5c0" stroke-width="3" />
-                <path d="M25 109h50v9H25ZM31 78h12v3H31Zm26 0h12v3H57Z" fill="#87a5c0" />
-            </g>
             <path id="diente" fill="currentColor" fill-rule="evenodd" d="M10 1h4l.6 3 2 .8L19.2 3.100l2.8 2.8-1.7 2.5.8 2 3 .6v4l-3 .6-.8 2 1.7 2.5-2.8 2.8-2.5-1.7-2 .8-.6 3h-4l-.6-3-2-.8-2.5 1.7-2.8-2.8 1.7-2.5-.8-2-3-.6v-4l3-.6.8-2L1.9 5.900l2.8-2.8 2.5 1.7 2-.8ZM12 8.500a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Z" />
         </defs>
     </svg>
-
-    <div class="riel" aria-hidden="true">
-        <div class="tandas">
-            @for ($tanda = 0; $tanda < 2; $tanda++)
-                <div class="tanda">
-                    @for ($vuelta = 0; $vuelta < 4; $vuelta++)
-                        @foreach (['camisa', 'pantalon', 'chaleco', 'chamarra'] as $prenda)
-                            <div class="prenda"><svg viewBox="0 0 100 124"><use href="#{{ $prenda }}" /><use href="#gancho" /></svg></div>
-                        @endforeach
-                    @endfor
-                </div>
-            @endfor
-        </div>
-    </div>
 
     <main>
         <div class="escena" aria-hidden="true">
